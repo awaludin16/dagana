@@ -335,6 +335,55 @@ class CatalogTest extends TestCase
         $this->assertSame([], Product::query()->sellable($outletA->id)->pluck('id')->all());
     }
 
+    public function test_marking_sold_out_without_tracked_stock_can_be_restored_to_unlimited(): void
+    {
+        [$owner, $business, $outletA] = $this->merchant();
+        $product = Product::factory()->for($business)->create(['price' => 15000]);
+
+        Sanctum::actingAs($owner);
+
+        $this->patchJson("/api/v1/products/{$product->id}/stock", [
+            'outlet_id' => $outletA->id,
+            'quantity' => 0,
+            'restore_to_unlimited' => true,
+            'reason' => 'Ditandai habis',
+        ])->assertOk()
+            ->assertJsonPath('data.stock_quantity', 0)
+            ->assertJsonPath('data.restore_to_unlimited', true)
+            ->assertJsonPath('data.is_available_at_outlet', false);
+
+        $this->assertDatabaseHas('product_stock_movements', [
+            'product_id' => $product->id,
+            'outlet_id' => $outletA->id,
+            'quantity_change' => 0,
+            'reason' => 'Ditandai habis',
+        ]);
+
+        $this->patchJson("/api/v1/products/{$product->id}/stock", [
+            'outlet_id' => $outletA->id,
+            'quantity' => null,
+            'reason' => 'Habis dibatalkan',
+        ])->assertOk()
+            ->assertJsonPath('data.stock_quantity', null)
+            ->assertJsonPath('data.is_available_at_outlet', true);
+
+        $this->assertDatabaseMissing('product_stocks', [
+            'product_id' => $product->id,
+            'outlet_id' => $outletA->id,
+        ]);
+        $this->assertDatabaseHas('product_stock_movements', [
+            'product_id' => $product->id,
+            'quantity_change' => 0,
+            'reason' => 'Habis dibatalkan',
+        ]);
+
+        $this->patchJson("/api/v1/products/{$product->id}/stock", [
+            'outlet_id' => $outletA->id,
+            'quantity' => 5,
+            'restore_to_unlimited' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('restore_to_unlimited');
+    }
+
     public function test_stock_update_requires_outlet_access_and_valid_input(): void
     {
         [$owner, $business, $outletA] = $this->merchant();

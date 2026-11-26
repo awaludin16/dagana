@@ -12,6 +12,7 @@ import { OnboardingPage } from '@/pages/onboarding/OnboardingPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { DashboardPage } from '@/pages/workspace/dashboard/DashboardPage'
 import { CatalogPage } from '@/pages/workspace/catalog/CatalogPage'
+import { StockPage } from '@/pages/workspace/catalog/StockPage'
 import { MembersPage } from '@/pages/workspace/members/MembersPage'
 import { NotFoundPage } from '@/pages/workspace/NotFoundPage'
 import { OrderReceiptPage } from '@/pages/workspace/orders/OrderReceiptPage'
@@ -36,6 +37,14 @@ export const routes: RouteObject[] = [
           { path: 'dashboard', element: <DashboardPage /> },
           { path: 'onboarding', element: <OnboardingPage /> },
           { path: 'catalog', element: <CatalogPage /> },
+          {
+            path: 'catalog/stock',
+            element: (
+              <RequirePermission permission="products.update_stock">
+                <StockPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: 'orders',
             element: (

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 
 import { FormField } from '@/components/FormField'
 import { ProductStatus } from '@/components/ProductPresentation'
+import { ToggleSwitch } from '@/components/ToggleSwitch'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,8 +25,6 @@ import {
 } from '@/lib/validation'
 import type { Category, CategoryInput, Product, ProductInput } from '@/types'
 
-import { StockCell } from './StockCell'
-
 type CategoryDialogProps = {
   kind: 'category'
   item?: Category
@@ -38,15 +37,10 @@ type ProductDialogProps = {
   kind: 'product'
   item?: Product
   categories: Category[]
-  initialStockOutletId?: number
-  outletId?: number
-  outletName?: string
   canUpdate: boolean
-  canUpdateStock: boolean
   isSaving: boolean
   onClose: () => void
   onSubmit: (input: ProductInput, images: ProductImageChanges) => Promise<void>
-  onEditStock: (item: Product) => void
   onDeactivate: (item: Product) => void
   onActivate: (item: Product) => void
 }
@@ -99,15 +93,13 @@ function CategoryFormDialog({ item, isSaving, onClose, onSubmit }: CategoryDialo
             {...form.register('name')}
             error={getFieldError(form.formState.errors, 'name')}
           />
-          <label htmlFor="category-is-active" className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              id="category-is-active"
-              type="checkbox"
-              className="size-4 accent-primary focus-visible:ring-2 focus-visible:ring-ring"
-              {...form.register('is_active')}
-            />
-            Kategori aktif
-          </label>
+          <ToggleSwitch
+            label="Kategori aktif"
+            checked={form.watch('is_active')}
+            onChange={(next) =>
+              form.setValue('is_active', next, { shouldValidate: true, shouldDirty: true })
+            }
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Batal
@@ -125,15 +117,10 @@ function CategoryFormDialog({ item, isSaving, onClose, onSubmit }: CategoryDialo
 function ProductFormDialog({
   item,
   categories,
-  initialStockOutletId,
-  outletId,
-  outletName,
   canUpdate,
-  canUpdateStock,
   isSaving,
   onClose,
   onSubmit,
-  onEditStock,
   onDeactivate,
   onActivate,
 }: ProductDialogProps) {
@@ -144,8 +131,6 @@ function ProductFormDialog({
   const [preview, setPreview] = useState<string | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
 
-  const showInitialStock = !item && initialStockOutletId !== undefined
-  const available = item?.is_available ?? true
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
     defaultValues: {
@@ -153,9 +138,6 @@ function ProductFormDialog({
       price: item?.price ?? 0,
       category_id: item?.category_id ?? null,
       is_active: item?.is_active ?? true,
-      is_available: available,
-      initial_stock: null,
-      initial_stock_outlet_id: showInitialStock ? initialStockOutletId : null,
     },
   })
 
@@ -206,13 +188,6 @@ function ProductFormDialog({
           price: values.price,
           category_id: values.category_id,
           is_active: values.is_active,
-          is_available: values.is_available,
-          ...(showInitialStock && values.initial_stock != null
-            ? {
-                initial_stock: values.initial_stock,
-                initial_stock_outlet_id: initialStockOutletId,
-              }
-            : {}),
         },
         { imageFile: imageFile ?? undefined, removeImage: item ? removeImage : false },
       )
@@ -262,34 +237,11 @@ function ProductFormDialog({
               <div>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd className="mt-1">
-                  <ProductStatus item={item} outletSelected={outletId !== undefined} />
+                  <ProductStatus item={item} outletSelected={false} />
                 </dd>
               </div>
-              {outletId !== undefined ? (
-                <div>
-                  <dt className="text-muted-foreground">Stok di {outletName ?? 'outlet ini'}</dt>
-                  <dd className="mt-1 flex flex-wrap items-center gap-2">
-                    <StockCell item={item} />
-                    {item.low_stock_threshold != null ? (
-                      <span className="text-muted-foreground">
-                        Batas menipis: {item.low_stock_threshold}
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              ) : null}
             </dl>
             <div className="flex flex-wrap gap-2">
-              {outletId !== undefined && canUpdateStock ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11"
-                  onClick={() => onEditStock(item)}
-                >
-                  Ubah stok
-                </Button>
-              ) : null}
               {canUpdate ? (
                 <>
                   <Button type="button" className="min-h-11" onClick={() => setEditing(true)}>
@@ -434,53 +386,13 @@ function ProductFormDialog({
               </p>
             ) : null}
           </div>
-          {showInitialStock ? (
-            <FormField
-              id="product-initial-stock"
-              label="Stok awal (opsional)"
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={form.watch('initial_stock') ?? ''}
-              onChange={(event) =>
-                form.setValue(
-                  'initial_stock',
-                  event.target.value === '' ? null : Number(event.target.value),
-                  { shouldValidate: true, shouldDirty: true },
-                )
-              }
-              error={
-                getFieldError(form.formState.errors, 'initial_stock') ??
-                getFieldError(form.formState.errors, 'initial_stock_outlet_id') ??
-                undefined
-              }
-              hint="Kosongkan bila stok tidak dipantau. Batas menipis otomatis 10 porsi."
-            />
-          ) : null}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label htmlFor="product-is-active" className="flex min-h-11 items-center gap-3 text-sm">
-              <input
-                id="product-is-active"
-                type="checkbox"
-                className="size-4 accent-primary focus-visible:ring-2 focus-visible:ring-ring"
-                {...form.register('is_active')}
-              />
-              Menu aktif
-            </label>
-            <label
-              htmlFor="product-is-available"
-              className="flex min-h-11 items-center gap-3 text-sm"
-            >
-              <input
-                id="product-is-available"
-                type="checkbox"
-                className="size-4 accent-primary focus-visible:ring-2 focus-visible:ring-ring"
-                {...form.register('is_available')}
-              />
-              {item ? 'Tersedia untuk semua outlet' : 'Tersedia untuk dijual'}
-            </label>
-          </div>
+          <ToggleSwitch
+            label="Menu aktif"
+            checked={form.watch('is_active')}
+            onChange={(next) =>
+              form.setValue('is_active', next, { shouldValidate: true, shouldDirty: true })
+            }
+          />
           <DialogFooter>
             <Button
               type="button"

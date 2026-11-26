@@ -24,9 +24,7 @@ import { CategoryList } from './CategoryList'
 import { EmptyState } from './EmptyState'
 import { Pagination } from './Pagination'
 import { ProductList } from './ProductList'
-import { StockDialog } from './StockDialog'
 
-type CatalogSection = 'products' | 'categories'
 type DialogState =
   { kind: 'product'; item?: Product } | { kind: 'category'; item?: Category } | null
 type ArchiveTarget =
@@ -34,6 +32,8 @@ type ArchiveTarget =
 
 const PER_PAGE = 20
 const CATEGORY_OPTIONS_LIMIT = 100
+const SELECT_CLASS =
+  'h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40'
 
 function activeFilter(value: string): boolean | undefined {
   if (value === 'active') return true
@@ -44,7 +44,7 @@ function activeFilter(value: string): boolean | undefined {
 export function CatalogPage() {
   const access = useAccess()
   const queryClient = useQueryClient()
-  const [section, setSection] = useState<CatalogSection>('products')
+  const [tab, setTab] = useState<'menu' | 'category'>('menu')
   const [productPage, setProductPage] = useState(1)
   const [categoryPage, setCategoryPage] = useState(1)
   const [productSearch, setProductSearch] = useState('')
@@ -54,29 +54,13 @@ export function CatalogPage() {
   const [productActive, setProductActive] = useState('all')
   const [productAvailable, setProductAvailable] = useState('all')
   const [productCategory, setProductCategory] = useState('all')
-  const [productOutlet, setProductOutlet] = useState<string | null>(null)
   const [categoryActive, setCategoryActive] = useState('all')
   const [dialog, setDialog] = useState<DialogState>(null)
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget>(null)
-  const [stockTarget, setStockTarget] = useState<Product | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const canReadCategories = access.can('categories.read')
   const canReadProducts = access.can('products.read')
-  const canUpdateStock = access.can('products.update_stock')
-  const outlets = access.membership?.outlets ?? []
-  // Default ke outlet pertama agar status & stok per outlet selalu terjangkau (D-39).
-  // "Semua outlet" tidak ditawarkan bila Business hanya punya satu outlet.
-  const outletValue =
-    productOutlet && (productOutlet !== 'all' || outlets.length > 1)
-      ? productOutlet
-      : outlets[0]
-        ? String(outlets[0].id)
-        : 'all'
-  const selectedOutletId = outletValue === 'all' ? undefined : Number(outletValue)
-  const selectedOutletName = outlets.find((outlet) => outlet.id === selectedOutletId)?.name
-  const activeSection: CatalogSection =
-    canReadProducts || !canReadCategories ? section : 'categories'
 
   const categories = useQuery({
     queryKey: ['categories', 'list', categoryPage, categoryQuery, categoryActive],
@@ -87,7 +71,7 @@ export function CatalogPage() {
         q: categoryQuery,
         is_active: activeFilter(categoryActive),
       }),
-    enabled: canReadCategories && activeSection === 'categories',
+    enabled: canReadCategories,
   })
 
   const categoryOptions = useQuery({
@@ -105,7 +89,6 @@ export function CatalogPage() {
       productActive,
       productAvailable,
       productCategory,
-      outletValue,
     ],
     queryFn: () =>
       api.products({
@@ -115,9 +98,8 @@ export function CatalogPage() {
         is_active: activeFilter(productActive),
         is_available: activeFilter(productAvailable),
         category_id: productCategory === 'all' ? undefined : Number(productCategory),
-        outlet_id: selectedOutletId,
       }),
-    enabled: canReadProducts && activeSection === 'products',
+    enabled: canReadProducts,
   })
 
   const saveCategory = useMutation({
@@ -125,8 +107,7 @@ export function CatalogPage() {
       item ? api.updateCategory(item.id, input) : api.createCategory(input),
     onSuccess: async (_, { item }) => {
       await queryClient.invalidateQueries({ queryKey: ['categories'] })
-      if (item) setNotice('Kategori berhasil diperbarui.')
-      else setNotice('Kategori berhasil ditambahkan.')
+      setNotice(item ? 'Kategori berhasil diperbarui.' : 'Kategori berhasil ditambahkan.')
       setDialog(null)
     },
   })
@@ -170,40 +151,6 @@ export function CatalogPage() {
     },
   })
 
-  const setStock = useMutation({
-    mutationFn: ({
-      item,
-      quantity,
-      lowStockThreshold,
-      reason,
-    }: {
-      item: Product
-      quantity: number | null
-      lowStockThreshold: number | null
-      reason?: string
-    }) =>
-      api.updateProductStock(item.id, {
-        outlet_id: selectedOutletId ?? 0,
-        quantity,
-        low_stock_threshold: lowStockThreshold,
-        reason,
-      }),
-    onSuccess: async (product, { quantity }) => {
-      await queryClient.invalidateQueries({ queryKey: ['products'] })
-      setNotice(
-        quantity === null
-          ? `Stok ${product.name} tidak lagi dipantau di ${selectedOutletName ?? 'outlet terpilih'}.`
-          : `Stok ${product.name} di ${selectedOutletName ?? 'outlet terpilih'} diperbarui menjadi ${quantity}.`,
-      )
-      setDialog((current) =>
-        current?.kind === 'product' && current.item?.id === product.id
-          ? { ...current, item: product }
-          : current,
-      )
-      setStockTarget(null)
-    },
-  })
-
   const deactivate = useMutation({
     mutationFn: (target: Exclude<ArchiveTarget, null>) =>
       target.kind === 'category'
@@ -238,6 +185,7 @@ export function CatalogPage() {
           : 'Menu berhasil diaktifkan kembali.',
       )
       if (target.kind === 'product') setDialog(null)
+      setArchiveTarget(null)
     },
   })
 
@@ -263,13 +211,9 @@ export function CatalogPage() {
     )
   }
 
-  const categoryData = categories.data
-  const productData = products.data
-  const currentQuery = activeSection === 'products' ? products : categories
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
+  function submitSearch(event: FormEvent<HTMLFormElement>, section: 'products' | 'categories') {
     event.preventDefault()
-    if (activeSection === 'products') {
+    if (section === 'products') {
       setProductPage(1)
       setProductQuery(productSearch.trim())
     } else {
@@ -285,7 +229,6 @@ export function CatalogPage() {
     setProductActive('all')
     setProductAvailable('all')
     setProductCategory('all')
-    setProductOutlet(null)
   }
 
   function resetCategoryFilters() {
@@ -295,37 +238,24 @@ export function CatalogPage() {
     setCategoryActive('all')
   }
 
+  const productFiltered = Boolean(
+    productQuery ||
+    productActive !== 'all' ||
+    productAvailable !== 'all' ||
+    productCategory !== 'all',
+  )
+  const categoryFiltered = Boolean(categoryQuery || categoryActive !== 'all')
+  const activeTab = tab === 'menu' && !canReadProducts && canReadCategories ? 'category' : tab
+
   return (
     <section className="space-y-6">
-      <header className="flex flex-col justify-between gap-5 border-b pb-6 sm:flex-row sm:items-end">
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-primary">Business</p>
-          <h1 className="text-page-title tracking-tight">Katalog</h1>
-          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-            Kelola kategori, menu, dan harga. Harga berlaku sama untuk semua outlet; ketersediaan
-            menu dapat diatur per outlet lewat pengaturan outlet di bawah.
-          </p>
-        </div>
-        {activeSection === 'products' && access.can('products.create') ? (
-          <Button
-            type="button"
-            className="min-h-11 gap-2 px-5"
-            onClick={() => setDialog({ kind: 'product' })}
-          >
-            <CirclePlus aria-hidden="true" className="size-4" />
-            Tambah menu
-          </Button>
-        ) : null}
-        {activeSection === 'categories' && access.can('categories.create') ? (
-          <Button
-            type="button"
-            className="min-h-11 gap-2 px-5"
-            onClick={() => setDialog({ kind: 'category' })}
-          >
-            <CirclePlus aria-hidden="true" className="size-4" />
-            Tambah kategori
-          </Button>
-        ) : null}
+      <header className="space-y-2 border-b pb-6">
+        <p className="text-sm font-medium text-primary">Katalog</p>
+        <h1 className="text-page-title tracking-tight">Kategori dan Menu</h1>
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+          Kelola kategori, menu, dan harga. Harga berlaku sama untuk semua outlet. Stok dan
+          penandaan habis ada di menu Stok Menu.
+        </p>
       </header>
 
       {notice ? (
@@ -337,13 +267,15 @@ export function CatalogPage() {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap gap-2" aria-label="Bagian katalog">
+      <div role="tablist" aria-label="Jenis data katalog" className="flex flex-wrap gap-2">
         {canReadProducts ? (
           <Button
             type="button"
-            variant={activeSection === 'products' ? 'default' : 'outline'}
-            aria-pressed={activeSection === 'products'}
-            onClick={() => setSection('products')}
+            role="tab"
+            aria-selected={activeTab === 'menu'}
+            variant={activeTab === 'menu' ? 'default' : 'outline'}
+            className="min-h-11 px-5"
+            onClick={() => setTab('menu')}
           >
             Menu
           </Button>
@@ -351,42 +283,55 @@ export function CatalogPage() {
         {canReadCategories ? (
           <Button
             type="button"
-            variant={activeSection === 'categories' ? 'default' : 'outline'}
-            aria-pressed={activeSection === 'categories'}
-            onClick={() => setSection('categories')}
+            role="tab"
+            aria-selected={activeTab === 'category'}
+            variant={activeTab === 'category' ? 'default' : 'outline'}
+            className="min-h-11 px-5"
+            onClick={() => setTab('category')}
           >
             Kategori
           </Button>
         ) : null}
       </div>
 
-      <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-        <form className="flex flex-col gap-3 sm:flex-row" onSubmit={submitSearch}>
-          <FormField
-            id="catalog-search"
-            label={activeSection === 'products' ? 'Cari menu' : 'Cari kategori'}
-            className="h-11"
-            containerClassName="flex-1"
-            placeholder="Ketik nama..."
-            value={activeSection === 'products' ? productSearch : categorySearch}
-            onChange={(event) =>
-              activeSection === 'products'
-                ? setProductSearch(event.target.value)
-                : setCategorySearch(event.target.value)
-            }
-          />
-          <Button type="submit" variant="outline" className="mt-auto min-h-11 gap-2">
-            <Search aria-hidden="true" className="size-4" />
-            Cari
-          </Button>
-        </form>
-
-        {activeSection === 'products' ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {activeTab === 'menu' && canReadProducts ? (
+        <section role="tabpanel" className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Menu</h2>
+            {access.can('products.create') ? (
+              <Button
+                type="button"
+                className="min-h-11 gap-2 px-5"
+                onClick={() => setDialog({ kind: 'product' })}
+              >
+                <CirclePlus aria-hidden="true" className="size-4" />
+                Tambah menu
+              </Button>
+            ) : null}
+          </div>
+          <form
+            className="flex flex-col gap-3 sm:flex-row"
+            onSubmit={(event) => submitSearch(event, 'products')}
+          >
+            <FormField
+              id="menu-search"
+              label="Cari menu"
+              className="h-11"
+              containerClassName="flex-1"
+              placeholder="Ketik nama..."
+              value={productSearch}
+              onChange={(event) => setProductSearch(event.target.value)}
+            />
+            <Button type="submit" variant="outline" className="mt-auto min-h-11 gap-2">
+              <Search aria-hidden="true" className="size-4" />
+              Cari
+            </Button>
+          </form>
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1.5 text-sm font-medium">
               Status menu
               <select
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                className={SELECT_CLASS}
                 value={productActive}
                 onChange={(event) => {
                   setProductPage(1)
@@ -401,7 +346,7 @@ export function CatalogPage() {
             <label className="space-y-1.5 text-sm font-medium">
               Ketersediaan
               <select
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                className={SELECT_CLASS}
                 value={productAvailable}
                 onChange={(event) => {
                   setProductPage(1)
@@ -413,31 +358,11 @@ export function CatalogPage() {
                 <option value="inactive">Habis</option>
               </select>
             </label>
-            {outlets.length ? (
-              <label className="space-y-1.5 text-sm font-medium">
-                Outlet
-                <select
-                  className="h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                  value={outletValue}
-                  onChange={(event) => {
-                    setProductPage(1)
-                    setProductOutlet(event.target.value)
-                  }}
-                >
-                  {outlets.length > 1 ? <option value="all">Semua outlet</option> : null}
-                  {outlets.map((outlet) => (
-                    <option key={outlet.id} value={outlet.id}>
-                      {outlet.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
             {canReadCategories ? (
               <label className="space-y-1.5 text-sm font-medium">
                 Kategori
                 <select
-                  className="h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  className={SELECT_CLASS}
                   value={productCategory}
                   onChange={(event) => {
                     setProductPage(1)
@@ -454,11 +379,86 @@ export function CatalogPage() {
               </label>
             ) : null}
           </div>
-        ) : (
+          {canReadCategories && categoryOptions.isError ? (
+            <ErrorState
+              message="Daftar kategori belum dapat dimuat. Anda masih dapat membuat menu tanpa kategori atau mencoba lagi."
+              onRetry={() => void categoryOptions.refetch()}
+            />
+          ) : null}
+          {products.isPending ? (
+            <LoadingState label="Memuat menu..." />
+          ) : products.isError ? (
+            <ErrorState
+              message={apiErrorMessage(
+                products.error,
+                'Menu belum dapat dimuat. Periksa koneksi lalu coba lagi.',
+              )}
+              onRetry={() => void products.refetch()}
+            />
+          ) : products.data?.data.length ? (
+            <ProductList
+              items={products.data.data}
+              onView={(item) => setDialog({ kind: 'product', item })}
+            />
+          ) : (
+            <EmptyState
+              label={
+                productFiltered
+                  ? 'Tidak ada menu yang cocok dengan pencarian atau filter.'
+                  : 'Belum ada menu. Tambahkan menu pertama untuk memulai katalog.'
+              }
+              onReset={resetProductFilters}
+              canReset={productFiltered}
+            />
+          )}
+          {!products.isPending && !products.isError && products.data ? (
+            <Pagination
+              currentPage={products.data.meta.current_page}
+              lastPage={products.data.meta.last_page}
+              total={products.data.meta.total}
+              onChange={setProductPage}
+            />
+          ) : null}
+        </section>
+      ) : null}
+
+      {activeTab === 'category' && canReadCategories ? (
+        <section role="tabpanel" className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Kategori</h2>
+            {access.can('categories.create') ? (
+              <Button
+                type="button"
+                className="min-h-11 gap-2 px-5"
+                onClick={() => setDialog({ kind: 'category' })}
+              >
+                <CirclePlus aria-hidden="true" className="size-4" />
+                Tambah kategori
+              </Button>
+            ) : null}
+          </div>
+          <form
+            className="flex flex-col gap-3 sm:flex-row"
+            onSubmit={(event) => submitSearch(event, 'categories')}
+          >
+            <FormField
+              id="category-search"
+              label="Cari kategori"
+              className="h-11"
+              containerClassName="flex-1"
+              placeholder="Ketik nama..."
+              value={categorySearch}
+              onChange={(event) => setCategorySearch(event.target.value)}
+            />
+            <Button type="submit" variant="outline" className="mt-auto min-h-11 gap-2">
+              <Search aria-hidden="true" className="size-4" />
+              Cari
+            </Button>
+          </form>
           <label className="block max-w-sm space-y-1.5 text-sm font-medium">
             Status kategori
             <select
-              className="h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+              className={SELECT_CLASS}
               value={categoryActive}
               onChange={(event) => {
                 setCategoryPage(1)
@@ -470,94 +470,46 @@ export function CatalogPage() {
               <option value="inactive">Nonaktif</option>
             </select>
           </label>
-        )}
-
-        {activeSection === 'products' && canReadCategories && categoryOptions.isError ? (
-          <ErrorState
-            message="Daftar kategori belum dapat dimuat. Anda masih dapat membuat menu tanpa kategori atau mencoba lagi."
-            onRetry={() => void categoryOptions.refetch()}
-          />
-        ) : null}
-
-        {currentQuery.isPending ? (
-          <LoadingState
-            label={activeSection === 'products' ? 'Memuat menu...' : 'Memuat kategori...'}
-          />
-        ) : currentQuery.isError ? (
-          <ErrorState
-            message={apiErrorMessage(
-              currentQuery.error,
-              activeSection === 'products'
-                ? 'Menu belum dapat dimuat. Periksa koneksi lalu coba lagi.'
-                : 'Kategori belum dapat dimuat. Periksa koneksi lalu coba lagi.',
-            )}
-            onRetry={() => void currentQuery.refetch()}
-          />
-        ) : activeSection === 'products' ? (
-          productData?.data.length ? (
-            <ProductList
-              items={productData.data}
-              outletId={selectedOutletId}
-              canUpdateStock={canUpdateStock}
-              onEditStock={(item) => {
-                setDialog(null)
-                setStockTarget(item)
-              }}
-              onView={(item) => setDialog({ kind: 'product', item })}
+          {categories.isPending ? (
+            <LoadingState label="Memuat kategori..." />
+          ) : categories.isError ? (
+            <ErrorState
+              message={apiErrorMessage(
+                categories.error,
+                'Kategori belum dapat dimuat. Periksa koneksi lalu coba lagi.',
+              )}
+              onRetry={() => void categories.refetch()}
+            />
+          ) : categories.data?.data.length ? (
+            <CategoryList
+              items={categories.data.data}
+              canUpdate={access.can('categories.update')}
+              canDelete={access.can('categories.delete')}
+              onEdit={(item) => setDialog({ kind: 'category', item })}
+              onDeactivate={(item) => setArchiveTarget({ kind: 'category', item })}
+              onActivate={(item) => activate.mutate({ kind: 'category', item })}
             />
           ) : (
             <EmptyState
               label={
-                productQuery ||
-                productActive !== 'all' ||
-                productAvailable !== 'all' ||
-                productCategory !== 'all' ||
-                productOutlet !== null
-                  ? 'Tidak ada menu yang cocok dengan pencarian atau filter.'
-                  : 'Belum ada menu. Tambahkan menu pertama untuk memulai katalog.'
+                categoryFiltered
+                  ? 'Tidak ada kategori yang cocok dengan pencarian atau filter.'
+                  : 'Belum ada kategori. Menu tetap dapat dibuat tanpa kategori.'
               }
-              onReset={resetProductFilters}
-              canReset={Boolean(
-                productQuery ||
-                productActive !== 'all' ||
-                productAvailable !== 'all' ||
-                productCategory !== 'all' ||
-                productOutlet !== null,
-              )}
+              onReset={resetCategoryFilters}
+              canReset={categoryFiltered}
             />
-          )
-        ) : categoryData?.data.length ? (
-          <CategoryList
-            items={categoryData.data}
-            canUpdate={access.can('categories.update')}
-            canDelete={access.can('categories.delete')}
-            onEdit={(item) => setDialog({ kind: 'category', item })}
-            onDeactivate={(item) => setArchiveTarget({ kind: 'category', item })}
-            onActivate={(item) => activate.mutate({ kind: 'category', item })}
-          />
-        ) : (
-          <EmptyState
-            label={
-              categoryQuery || categoryActive !== 'all'
-                ? 'Tidak ada kategori yang cocok dengan pencarian atau filter.'
-                : 'Belum ada kategori. Menu tetap dapat dibuat tanpa kategori.'
-            }
-            onReset={resetCategoryFilters}
-            canReset={Boolean(categoryQuery || categoryActive !== 'all')}
-          />
-        )}
-
-        {!currentQuery.isPending && !currentQuery.isError && currentQuery.data ? (
-          <Pagination
-            currentPage={currentQuery.data.meta.current_page}
-            lastPage={currentQuery.data.meta.last_page}
-            total={currentQuery.data.meta.total}
-            onChange={(page) =>
-              activeSection === 'products' ? setProductPage(page) : setCategoryPage(page)
-            }
-          />
-        ) : null}
-      </section>
+          )}
+          {!categories.isPending && !categories.isError && categories.data ? (
+            <Pagination
+              currentPage={categories.data.meta.current_page}
+              lastPage={categories.data.meta.last_page}
+              total={categories.data.meta.total}
+              onChange={setCategoryPage}
+            />
+          ) : null}
+        </section>
+      ) : null}
 
       {dialog?.kind === 'product' ? (
         <CatalogFormDialog
@@ -565,37 +517,13 @@ export function CatalogPage() {
           kind="product"
           item={dialog.item}
           categories={categoryOptions.data?.data ?? []}
-          initialStockOutletId={outlets.length === 1 ? outlets[0].id : undefined}
-          outletId={selectedOutletId}
-          outletName={selectedOutletName}
           canUpdate={access.can('products.update')}
-          canUpdateStock={canUpdateStock}
           isSaving={saveProduct.isPending}
           onClose={() => setDialog(null)}
-          onEditStock={(item) => {
-            setDialog(null)
-            setStockTarget(item)
-          }}
           onDeactivate={(item) => setArchiveTarget({ kind: 'product', item })}
           onActivate={(item) => activate.mutate({ kind: 'product', item })}
           onSubmit={async (input, images) => {
             await saveProduct.mutateAsync({ item: dialog.item, input, images })
-          }}
-        />
-      ) : null}
-      {stockTarget ? (
-        <StockDialog
-          item={stockTarget}
-          outletName={selectedOutletName ?? 'outlet terpilih'}
-          isSaving={setStock.isPending}
-          onClose={() => setStockTarget(null)}
-          onSubmit={async (quantity, lowStockThreshold, reason) => {
-            await setStock.mutateAsync({
-              item: stockTarget,
-              quantity,
-              lowStockThreshold,
-              reason,
-            })
           }}
         />
       ) : null}

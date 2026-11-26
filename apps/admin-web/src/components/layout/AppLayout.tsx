@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  ChevronDown,
   CircleUserRound,
   LayoutDashboard,
   LoaderCircle,
@@ -16,8 +17,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { useMutation } from '@tanstack/react-query'
 
@@ -30,10 +31,11 @@ import { requestPosDisplayMode } from '@/lib/pos-mode'
 import { cn } from '@/lib/utils'
 
 type NavItem = {
-  to: string
+  to?: string
   label: string
   icon: typeof LayoutDashboard
   permission?: string[]
+  children?: NavItem[]
 }
 
 const navGroups: { label: string | null; items: NavItem[] }[] = [
@@ -49,7 +51,20 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
         to: '/catalog',
         label: 'Katalog',
         icon: Tags,
-        permission: ['categories.read', 'products.read'],
+        children: [
+          {
+            to: '/catalog',
+            label: 'Kategori dan menu',
+            icon: Tags,
+            permission: ['categories.read', 'products.read'],
+          },
+          {
+            to: '/catalog/stock',
+            label: 'Stok menu',
+            icon: Tags,
+            permission: ['products.update_stock'],
+          },
+        ],
       },
       { to: '/orders', label: 'Transaksi', icon: Receipt, permission: ['orders.read'] },
       { to: '/cash', label: 'Kas', icon: Wallet, permission: ['cash.read'] },
@@ -75,6 +90,11 @@ export function AppLayout() {
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const location = useLocation()
+  const [catalogOpen, setCatalogOpen] = useState(() => location.pathname.startsWith('/catalog'))
+  useEffect(() => {
+    if (location.pathname.startsWith('/catalog')) setCatalogOpen(true)
+  }, [location.pathname])
   const resend = useMutation({ mutationFn: api.resendVerification })
   const refresh = useMutation({
     mutationFn: async () => {
@@ -196,35 +216,101 @@ export function AppLayout() {
                     {group.label}
                   </p>
                 )}
-                {items.map(({ to, label, icon: Icon }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    onClick={() => {
-                      closeMobile()
-                      if (to === '/pos') {
-                        void requestPosDisplayMode().then((result) => {
-                          window.dispatchEvent(
-                            new CustomEvent('dagana:pos-display-mode', { detail: result }),
-                          )
-                        })
-                      }
-                    }}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition',
-                        isActive
-                          ? 'bg-dagana-primary-soft text-dagana-primary'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                      )
+                {items.map(({ to, label, icon: Icon, children }) => {
+                  const linkTo = to ?? '/'
+                  const visibleChildren = children?.filter(
+                    ({ permission }) => !permission || permission.some((item) => access.can(item)),
+                  )
+                  if (children && (!visibleChildren || visibleChildren.length === 0)) return null
+                  const handleClick = () => {
+                    closeMobile()
+                    if (linkTo === '/pos') {
+                      void requestPosDisplayMode().then((result) => {
+                        window.dispatchEvent(
+                          new CustomEvent('dagana:pos-display-mode', { detail: result }),
+                        )
+                      })
                     }
-                  >
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
-                    <span className={cn('whitespace-nowrap', collapsed && 'lg:sr-only')}>
-                      {label}
-                    </span>
-                  </NavLink>
-                ))}
+                  }
+
+                  if (children && !collapsed && visibleChildren) {
+                    return (
+                      <div key={label}>
+                        <button
+                          type="button"
+                          aria-expanded={catalogOpen}
+                          aria-controls="catalog-submenu"
+                          onClick={() => setCatalogOpen((value) => !value)}
+                          className={cn(
+                            'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition',
+                            location.pathname.startsWith('/catalog')
+                              ? 'bg-dagana-primary-soft text-dagana-primary'
+                              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                          )}
+                        >
+                          <Icon aria-hidden="true" className="size-5 shrink-0" />
+                          <span className="whitespace-nowrap">{label}</span>
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={cn(
+                              'ml-auto size-4 shrink-0 transition-transform',
+                              !catalogOpen && '-rotate-90',
+                            )}
+                          />
+                        </button>
+                        <div
+                          id="catalog-submenu"
+                          hidden={!catalogOpen}
+                          className="ml-5 space-y-1 border-l pl-3"
+                        >
+                          {visibleChildren.map((child) => {
+                            // const ChildIcon = child.icon
+                            return (
+                              <NavLink
+                                key={child.to}
+                                to={child.to ?? '/'}
+                                end
+                                onClick={closeMobile}
+                                className={({ isActive }) =>
+                                  cn(
+                                    'flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm transition',
+                                    isActive
+                                      ? 'text-dagana-primary'
+                                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                  )
+                                }
+                              >
+                                {/* <ChildIcon aria-hidden="true" className="size-4 shrink-0" /> */}
+                                <span className="whitespace-nowrap">{child.label}</span>
+                              </NavLink>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <NavLink
+                      key={label}
+                      to={linkTo}
+                      onClick={handleClick}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition',
+                          isActive
+                            ? 'bg-dagana-primary-soft text-dagana-primary'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )
+                      }
+                    >
+                      <Icon aria-hidden="true" className="size-5 shrink-0" />
+                      <span className={cn('whitespace-nowrap', collapsed && 'lg:sr-only')}>
+                        {label}
+                      </span>
+                    </NavLink>
+                  )
+                })}
               </div>
             )
           })}

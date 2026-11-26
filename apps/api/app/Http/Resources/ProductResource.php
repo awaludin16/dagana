@@ -41,6 +41,10 @@ class ProductResource extends JsonResource
                 $this->relationLoaded('outletStocks'),
                 fn (): ?int => $this->outletStocks->first()?->low_stock_threshold,
             ),
+            'restore_to_unlimited' => $this->when(
+                $this->relationLoaded('outletStocks'),
+                fn (): ?bool => $this->outletStocks->first()?->restore_to_unlimited,
+            ),
             'low_stock' => $this->when(
                 $this->relationLoaded('outletStocks'),
                 function (): bool {
