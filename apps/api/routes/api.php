@@ -72,7 +72,6 @@ Route::prefix('v1')->group(function () {
 
         // Available before onboarding so a user without a membership can create one.
         Route::post('/businesses', [BusinessController::class, 'store'])
-            ->middleware('email-verified')
             ->name('api.v1.businesses.store');
 
         Route::get('/businesses/{business}', [BusinessController::class, 'show'])
@@ -103,6 +102,7 @@ Route::prefix('v1')->group(function () {
             ->name('api.v1.members.index');
         Route::post('/members', [MemberController::class, 'store'])
             ->middleware('permission:members.invite')
+            ->middleware('email-verified:mengundang anggota')
             ->name('api.v1.members.store');
         Route::patch('/members/{membership}', [MemberController::class, 'update'])
             ->middleware('permission:members.update')
@@ -163,16 +163,19 @@ Route::prefix('v1')->group(function () {
             ->name('api.v1.orders.index');
         Route::post('/orders', [OrderController::class, 'store'])
             ->middleware('permission:orders.create')
+            ->middleware('email-verified')
             ->name('api.v1.orders.store');
         Route::get('/orders/{order}', [OrderController::class, 'show'])
             ->middleware('permission:orders.read')
             ->name('api.v1.orders.show');
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])
             ->middleware('permission:orders.cancel')
+            ->middleware('email-verified')
             ->name('api.v1.orders.cancel');
 
         Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])
             ->middleware('permission:payments.create')
+            ->middleware('email-verified')
             ->name('api.v1.payments.confirm');
 
         // Phase 5 — Cash Session: kontrol kas operasional per operator per outlet.
@@ -181,6 +184,7 @@ Route::prefix('v1')->group(function () {
             ->name('api.v1.cash-sessions.index');
         Route::post('/cash-sessions', [CashSessionController::class, 'store'])
             ->middleware('permission:cash.open')
+            ->middleware('email-verified')
             ->name('api.v1.cash-sessions.store');
         Route::get('/cash-sessions/{session}', [CashSessionController::class, 'show'])
             ->middleware('permission:cash.read')
@@ -190,9 +194,11 @@ Route::prefix('v1')->group(function () {
             ->name('api.v1.cash-sessions.movements');
         Route::post('/cash-sessions/{session}/movements', [CashSessionController::class, 'storeMovement'])
             ->middleware('permission:cash.read')
+            ->middleware('email-verified')
             ->name('api.v1.cash-sessions.store-movement');
         Route::post('/cash-sessions/{session}/close', [CashSessionController::class, 'close'])
             ->middleware('permission:cash.close')
+            ->middleware('email-verified')
             ->name('api.v1.cash-sessions.close');
 
         // Phase 7 — Reporting: agregat dari orders/payments/cash ledger.

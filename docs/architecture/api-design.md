@@ -74,7 +74,7 @@ Requirement produk yang mendasari API: `docs/requirements/identity-and-access.md
 
 Autentikasi web admin memakai Laravel Sanctum SPA session: browser memanggil `GET /sanctum/csrf-cookie`, lalu login/register melalui endpoint `/auth/web/*` dengan cookie `dagana-session` yang `HttpOnly` dan `XSRF-TOKEN` yang dapat dibaca JavaScript. Setiap request yang mengubah data mengirim header `X-XSRF-TOKEN` dan `credentials: include`; token tidak disimpan di `localStorage`. Klien mobile tetap memakai Sanctum personal access token (`Authorization: Bearer <token>`) dan wajib menyimpannya di secure storage. Semua response resource memakai envelope `data`.
 
-Verifikasi email hanya diwajibkan untuk akun self-register (Owner): selama `email_verified_at` masih `null`, `EnsureEmailVerified` menolak endpoint bisnis dengan 403; akun employee yang dibuat Owner otomatis terverifikasi. Tautan verifikasi/reset di email mengarah ke halaman admin-web yang meneruskan parameternya ke endpoint API (keputusan email 2026-11-18).
+Verifikasi email hanya diwajibkan untuk akun self-register (Owner): selama `email_verified_at` masih `null`, onboarding, pembuatan outlet tambahan, dan endpoint setup/catalog tetap tersedia, tetapi `EnsureEmailVerified` menolak endpoint transaksi (`orders`, `payments/{payment}/confirm`, dan `cash-sessions` write) serta `POST /members` dengan 403; akun employee yang dibuat Owner otomatis terverifikasi. Tautan verifikasi/reset di email mengarah ke halaman admin-web yang meneruskan parameternya ke endpoint API (keputusan email 2026-11-18, direvisi 2026-11-26).
 
 | Method | Path | Auth | Keterangan |
 |---|---|---|---|
@@ -163,10 +163,12 @@ Authorization memakai middleware `permission:<resource.action>` yang memeriksa m
 |---|---|---|---|
 | `GET` | `/api/v1/me` | bearer atau session | Menambahkan `data.membership` berisi role, status, `business`, `outlets`, dan permission efektif. `null` bila user belum punya membership. |
 | `GET` | `/api/v1/members` | `members.read` | Daftar membership pada Business user, termasuk Owner. |
-| `POST` | `/api/v1/members` | `members.invite` | Membuat akun employee dan membership aktif langsung. Role hanya `MANAGER` atau `CASHIER`. |
+| `POST` | `/api/v1/members` | `members.invite` + `email-verified` | Membuat akun employee dan membership aktif langsung. Role hanya `MANAGER` atau `CASHIER`. |
 | `PATCH` | `/api/v1/members/{membership}` | `members.update` | Ubah role preset, set outlet access, dan/atau status (`ACTIVE`/`INACTIVE`). Deaktivasi mencabut token tetapi mempertahankan record membership dan outlet access; reaktivasi memakai role/outlet yang sama. |
 | `DELETE` | `/api/v1/members/{membership}` | `members.delete` | Hard delete membership employee; hanya Owner, tidak dapat menghapus Owner atau dirinya sendiri, dan token user dicabut. |
 | `GET` | `/api/v1/roles` | `members.read` | Katalog tiga role preset beserta permission-nya untuk kebutuhan UI. |
+
+`POST /members` memakai argumen aksi `mengundang anggota` pada middleware `email-verified`, sehingga pesan 403 tidak menyebut transaksi. Endpoint member lain tidak digate verifikasi email.
 
 `members.delete` menghapus record membership secara permanen, tetapi mempertahankan user untuk atribusi historis. Owner tidak dapat dihapus melalui endpoint ini. Member yang masih menjadi referensi data historis (order, pembayaran, sesi kas, atau kas masuk/keluar) ditolak `422`; gunakan `PATCH` dengan field `status` untuk mencabut akses sementara agar membership dan outlet access dapat diaktifkan kembali.
 
@@ -246,6 +248,8 @@ IDR disimpan sebagai integer rupiah utuh; tidak ada perhitungan uang dengan floa
 | `POST` | `/api/v1/orders/{order}/cancel` | `orders.cancel` | Batal order: hanya `PENDING` tanpa pembayaran `PAID`; otherwise `422`. |
 | `POST` | `/api/v1/payments/{payment}/confirm` | `payments.create` | Konfirmasi pembayaran server-side `PENDING → PAID` (untuk metode non-tunai setelah verifikasi backend). Order `PENDING` ikut berubah menjadi `PAID`. |
 
+Seluruh endpoint write pada tabel ini juga memakai middleware `email-verified` (403 bila `email_verified_at` masih null); `permission:*` tetap diperiksa seperti biasa.
+
 Metode pembayaran MVP dikelompokkan dua alur:
 
 - **Cash:** order dan payment langsung `PAID` pada checkout. Aktor konfirmasi (`payments.confirmed_by`) adalah operator yang melakukan checkout, `paid_at` terisi saat itu. Konsistensi Order–Payment–Cash Session harus terjaga saat Cash Session (Phase 5) menyambung total cash sales; tidak adanya gateway bukan alasan mengurangi integritas transaksi.
@@ -276,6 +280,8 @@ Cash Session (D-06/D-07/D-08) adalah konteks tanggung jawab kas per operator per
 | `GET` | `/api/v1/cash-sessions/{session}/movements` | `cash.read` | Ledger movement terpaginate. |
 | `POST` | `/api/v1/cash-sessions/{session}/movements` | `cash.read` (route) + per-type di action | Catat movement: `CASH_IN` → `cash.cash_in`, `CASH_OUT` → `cash.cash_out`, `REFUND` dan `ADJUSTMENT` → `cash.reconcile`. Type `CASH_SALE` ditolak (hanya dibuat otomatis dari checkout). Nominal `CASH_IN`/`CASH_OUT`/`REFUND` wajib positif; `ADJUSTMENT` boleh negatif, tidak boleh 0. |
 | `POST` | `/api/v1/cash-sessions/{session}/close` | `cash.close` | Tutup session: `actual_cash` (≥ 0) + `variance_note` opsional. Backend menghitung `expected_cash` dan `variance = actual_cash − expected_cash`. `422` untuk session yang sudah CLOSED. |
+
+Endpoint write pada tabel ini juga memakai middleware `email-verified`; endpoint baca tetap hanya memakai `cash.read`.
 
 Keputusan yang dikunci untuk Phase 5 (disetujui Product Owner 2026-11-10, D-31):
 

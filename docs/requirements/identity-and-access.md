@@ -139,9 +139,11 @@ Business Name
 Outlet
    ↓
 Add Menu
-   ↓
+   ↓
 Start Selling
 ```
+
+Verifikasi email tidak termasuk prasyarat register/setup; gate-nya berada tepat sebelum transaksi pertama (lihat bagian Verifikasi Email).
 
 ### 2 First-Time Merchant
 
@@ -350,9 +352,10 @@ Owner tetap dapat menggunakan POS setelah employee ditambahkan.
 ---
 ## Verifikasi Email dan Atur Ulang Password
 
-Keputusan (2026-11-18): verifikasi email hanya wajib untuk akun self-register (Owner).
+Keputusan (2026-11-18, direvisi 2026-11-26): verifikasi email hanya wajib untuk akun self-register (Owner), dan gate-nya berada pada transaksi pertama—bukan pada onboarding.
 
-- Registrasi mandiri membuat akun tanpa `email_verified_at` dan mengirim email verifikasi. Login tetap diizinkan, tetapi endpoint bisnis ditolak `403` sampai email terverifikasi; UI menampilkan layar "cek email Anda" dengan tombol kirim ulang tautan.
+- Registrasi mandiri membuat akun tanpa `email_verified_at` dan mengirim email verifikasi. Login, onboarding Business/Outlet, pembuatan outlet tambahan, dan pengelolaan katalog tetap diizinkan. Endpoint transaksi (`orders`, `payments/confirm`, `cash-sessions` write) serta `POST /members` ditolak `403` sampai email terverifikasi.
+- Setelah onboarding selesai (`membership` tersedia) dan selama email belum terverifikasi, admin-web menampilkan alert in-app di layout workspace: status setup selesai, ajakan verifikasi sebelum menggunakan fitur yang digate, tombol kirim ulang tautan, dan tombol perbarui status dari `/me`.
 - Akun employee yang dibuat langsung oleh Owner otomatis terverifikasi (Owner memvouch email karyawan); karyawan tidak menerima email verifikasi.
 - Tautan verifikasi bertanda tangan (kedaluwarsa 60 menit) dan hanya valid untuk satu email; tautan kedaluwarsa/invalid ditolak.
 - User yang terdaftar sebelum fitur ini tidak diwajibkan verifikasi ulang (grandfathered).

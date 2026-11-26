@@ -39,7 +39,6 @@ export function hasFieldErrors(error: unknown): boolean {
 export function apiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return 'Sesi Anda berakhir. Silakan masuk kembali.'
-    if (error.status === 403) return 'Anda tidak memiliki izin untuk melakukan tindakan ini.'
     if (error.status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.'
     if (error.status === 422) return fallback
   }

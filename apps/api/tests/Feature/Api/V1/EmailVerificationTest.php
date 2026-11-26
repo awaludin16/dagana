@@ -4,7 +4,9 @@ namespace Tests\Feature\Api\V1;
 
 use App\Models\Business;
 use App\Models\BusinessMembership;
+use App\Models\Order;
 use App\Models\Outlet;
+use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,15 +16,15 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
- * Verifikasi email (keputusan email 2026-11-18): akun self-register (Owner)
- * wajib verifikasi sebelum mengakses layanan bisnis; akun yang dibuat Owner
- * langsung terverifikasi. Login tidak diblokir.
+ * Verifikasi email (keputusan email 2026-11-18, direvisi 2026-11-26): akun
+ * self-register (Owner) boleh setup bisnis, tetapi wajib verifikasi sebelum
+ * transaksi; akun yang dibuat Owner langsung terverifikasi. Login tidak diblokir.
  */
 class EmailVerificationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_sends_verification_and_business_apis_stay_locked(): void
+    public function test_registration_sends_verification_and_setup_stays_available(): void
     {
         Notification::fake();
 
@@ -38,13 +40,63 @@ class EmailVerificationTest extends TestCase
         $this->assertNull($user->email_verified_at);
         Notification::assertSentTo($user, VerifyEmailNotification::class);
 
-        // Layanan bisnis terkunci sampai verifikasi (via token API).
+        // Setup bisnis tetap tersedia sebelum verifikasi (via token API).
         Sanctum::actingAs($user);
 
         $this->postJson('/api/v1/businesses', [
             'business' => ['name' => 'Kedai Baru'],
-            'outlet' => ['name' => 'Outlet Pusat', 'phone' => '081298765432'],
+            'outlet' => [
+                'name' => 'Outlet Pusat',
+                'phone' => '081298765432',
+                'address' => [
+                    'street' => 'Jl. Merdeka No. 1',
+                    'village' => 'Kelurahan Menteng',
+                    'district' => 'Kecamatan Menteng',
+                    'regency' => 'Jakarta Pusat',
+                    'province' => 'DKI JAKARTA',
+                    'postal_code' => '10310',
+                ],
+            ],
+        ])->assertCreated();
+    }
+
+    public function test_unverified_owner_cannot_invite_member_or_run_transactions(): void
+    {
+        $owner = User::factory()->unverified()->create();
+        $business = Business::factory()->create();
+        $membership = BusinessMembership::factory()->for($owner)->for($business)->create();
+        $outlet = Outlet::factory()->for($business)->create();
+        $order = Order::factory()->create([
+            'business_id' => $business->id,
+            'outlet_id' => $outlet->id,
+            'membership_id' => $membership->id,
+        ]);
+        $payment = Payment::factory()->create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'outlet_id' => $outlet->id,
+            'membership_id' => $membership->id,
+            'status' => Payment::STATUS_PENDING,
+        ]);
+
+        Sanctum::actingAs($owner);
+
+        $this->postJson('/api/v1/categories', ['name' => 'Minuman'])->assertCreated();
+        $this->postJson('/api/v1/members', [
+            'name' => 'Kasir Baru',
+            'email' => 'kasir@example.com',
+            'password' => 'password123',
+            'role' => BusinessMembership::ROLE_CASHIER,
+            'outlet_ids' => [$outlet->id],
         ])->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'kasir@example.com']);
+        $this->postJson('/api/v1/cash-sessions', [
+            'outlet_id' => $outlet->id,
+            'opening_cash' => 10_000,
+        ])->assertForbidden();
+        $this->postJson('/api/v1/orders', [])->assertForbidden();
+        $this->postJson("/api/v1/orders/{$order->id}/cancel", [])->assertForbidden();
+        $this->postJson("/api/v1/payments/{$payment->id}/confirm", [])->assertForbidden();
     }
 
     public function test_owner_can_verify_email_via_signed_link_and_unlock_business(): void
@@ -77,7 +129,7 @@ class EmailVerificationTest extends TestCase
         // Layanan bisnis terbuka: onboarding berhasil setelah verifikasi.
         Sanctum::actingAs(User::query()->findOrFail($userId));
 
-        $this->postJson('/api/v1/businesses', [
+        $onboarding = $this->postJson('/api/v1/businesses', [
             'business' => ['name' => 'Kedai Baru'],
             'outlet' => [
                 'name' => 'Outlet Pusat',
@@ -91,6 +143,19 @@ class EmailVerificationTest extends TestCase
                     'postal_code' => '10310',
                 ],
             ],
+        ])->assertCreated();
+
+        // Verifikasi membuka kembali transaksi dan undangan anggota.
+        $this->postJson('/api/v1/cash-sessions', [
+            'outlet_id' => $onboarding->json('data.outlet.id'),
+            'opening_cash' => 10_000,
+        ])->assertCreated();
+        $this->postJson('/api/v1/members', [
+            'name' => 'Kasir Baru',
+            'email' => 'kasir@example.com',
+            'password' => 'password123',
+            'role' => BusinessMembership::ROLE_CASHIER,
+            'outlet_ids' => [$onboarding->json('data.outlet.id')],
         ])->assertCreated();
 
         $this->postJson('/api/v1/auth/email/verification-notification')

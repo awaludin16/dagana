@@ -10,8 +10,20 @@ const unverifiedProfile = {
   id: 8,
   name: 'Ayu',
   email: 'ayu@example.com',
-  email_verified_at: null,
-  membership: null,
+  email_verified_at: null as string | null,
+  membership: {
+    id: 1,
+    role: 'OWNER' as const,
+    status: 'ACTIVE' as const,
+    business: { id: 12, name: 'Kedai Pagi' },
+    outlets: [],
+    permissions: [],
+  },
+}
+
+const verifiedProfile = {
+  ...unverifiedProfile,
+  email_verified_at: '2026-11-26T00:00:00+00:00',
 }
 
 function jsonResponse(data: unknown, status = 200) {
@@ -65,7 +77,9 @@ describe('password reset and email verification flows', () => {
       const url = String(input)
 
       if (url.endsWith('/auth/forgot-password') && init?.method === 'POST') {
-        return jsonResponse({ message: 'Jika email Anda terdaftar, tautan atur ulang password telah dikirim.' })
+        return jsonResponse({
+          message: 'Jika email Anda terdaftar, tautan atur ulang password telah dikirim.',
+        })
       }
 
       return null
@@ -86,7 +100,9 @@ describe('password reset and email verification flows', () => {
       expect.stringContaining('/auth/forgot-password'),
       expect.objectContaining({ method: 'POST' }),
     )
-    const init = fetchMock.mock.calls.find(([url]) => String(url).includes('/auth/forgot-password'))?.[1]
+    const init = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/auth/forgot-password'),
+    )?.[1]
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'ayu@example.com' })
   })
 
@@ -116,7 +132,9 @@ describe('password reset and email verification flows', () => {
       expect(screen.getByRole('status')).toHaveTextContent(/kata sandi berhasil diperbarui/i)
     })
 
-    const init = fetchMock.mock.calls.find(([url]) => String(url).includes('/auth/reset-password'))?.[1]
+    const init = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/auth/reset-password'),
+    )?.[1]
     expect(JSON.parse(String(init?.body))).toEqual({
       email: 'ayu@example.com',
       token: 'reset-token',
@@ -140,7 +158,9 @@ describe('password reset and email verification flows', () => {
       const url = String(input)
 
       if (url.includes('/auth/email/verify/8/')) {
-        return jsonResponse({ message: 'Email berhasil diverifikasi. Silakan login untuk melanjutkan.' })
+        return jsonResponse({
+          message: 'Email berhasil diverifikasi. Silakan login untuk melanjutkan.',
+        })
       }
 
       return null
@@ -152,15 +172,20 @@ describe('password reset and email verification flows', () => {
       expect(screen.getByText(/email terverifikasi/i)).toBeInTheDocument()
     })
 
-    const verifyCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/auth/email/verify/'))
-    expect(String(verifyCall?.[0])).toContain('/auth/email/verify/8/abc?expires=9999999999&signature=sig')
+    const verifyCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/auth/email/verify/'),
+    )
+    expect(String(verifyCall?.[0])).toContain(
+      '/auth/email/verify/8/abc?expires=9999999999&signature=sig',
+    )
   })
 
   it('shows a failure state for an invalid verification link', async () => {
     installFetch(async (input) => {
       const url = String(input)
 
-      if (url.includes('/auth/email/verify/')) return jsonResponse({ message: 'Tautan tidak valid.' }, 403)
+      if (url.includes('/auth/email/verify/'))
+        return jsonResponse({ message: 'Tautan tidak valid.' }, 403)
 
       return null
     })
@@ -172,7 +197,7 @@ describe('password reset and email verification flows', () => {
     })
   })
 
-  it('requires email verification before showing the workspace', async () => {
+  it('shows a setup reminder while letting an unverified owner use the workspace', async () => {
     installFetch(async (input, init) => {
       const url = String(input)
 
@@ -186,14 +211,41 @@ describe('password reset and email verification flows', () => {
 
     renderAt('/dashboard')
 
-    const heading = await screen.findByRole('heading', { name: /verifikasi email anda/i })
-    expect(heading).toBeInTheDocument()
-    expect(screen.queryByText(/dashboard/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Kedai Pagi' })).toBeVisible()
+    expect(
+      screen.getByText(/Verifikasi email sebelum menggunakan fitur-fitur Dagana/i),
+    ).toBeVisible()
 
-    fireEvent.click(screen.getByRole('button', { name: /kirim ulang/i }))
+    fireEvent.click(screen.getByRole('button', { name: /kirim ulang tautan/i }))
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(/tautan verifikasi baru/i)
+    })
+  })
+
+  it('hides the reminder after the profile reports a verified email', async () => {
+    let profile = unverifiedProfile
+    installFetch(async (input) => {
+      const url = String(input)
+
+      if (url.endsWith('/me')) return jsonResponse({ data: profile })
+
+      return null
+    })
+
+    renderAt('/dashboard')
+
+    expect(
+      await screen.findByText(/Verifikasi email sebelum menggunakan fitur-fitur Dagana/i),
+    ).toBeVisible()
+
+    profile = verifiedProfile
+    fireEvent.click(screen.getByRole('button', { name: /perbarui/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/Verifikasi email sebelum menggunakan fitur-fitur Dagana/i),
+      ).not.toBeInTheDocument()
     })
   })
 

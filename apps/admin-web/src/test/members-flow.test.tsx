@@ -269,6 +269,52 @@ describe('manajemen anggota tim (Phase 2)', () => {
     )
   })
 
+  it('menampilkan pesan verifikasi saat membuat anggota ditolak', async () => {
+    sessionMock(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+
+      if (url.endsWith('/me')) {
+        return jsonResponse({ data: { ...user, membership: ownerMembership } })
+      }
+      if (url.endsWith('/outlets')) return jsonResponse({ data: [outlet] })
+      if (url.endsWith('/roles')) return jsonResponse({ data: rolesCatalog })
+      if (url.endsWith('/members') && method === 'POST') {
+        return jsonResponse(
+          {
+            message:
+              'Verifikasi email sebelum mengundang anggota. Buka tautan verifikasi yang dikirim ke email Anda.',
+          },
+          403,
+        )
+      }
+      if (url.endsWith('/members')) return jsonResponse({ data: [ownerMembership] })
+
+      return null
+    })
+
+    renderAt()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tambah Anggota' }))
+    expect(await screen.findByRole('heading', { name: 'Tambah anggota tim' })).toBeVisible()
+
+    fireEvent.change(screen.getByLabelText('Nama lengkap'), {
+      target: { value: 'Budi Santoso' },
+    })
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'budi@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Kata sandi awal'), {
+      target: { value: 'password123' },
+    })
+    fireEvent.click(screen.getByLabelText('Outlet Utama'))
+    fireEvent.click(screen.getByRole('button', { name: 'Buat Anggota' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Verifikasi email sebelum mengundang anggota/i,
+    )
+  })
+
   it('mengubah role dan akses outlet anggota melalui modal', async () => {
     let updated = false
 
