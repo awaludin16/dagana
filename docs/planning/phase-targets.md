@@ -81,6 +81,7 @@ Menyediakan identitas pengguna dasar dan onboarding bisnis: registrasi, login, l
 - [x] User dapat login menggunakan mekanisme autentikasi yang dipilih dan logout sesuai mekanisme tersebut. — Lulus; mobile Bearer token (`login`, `logout_revokes_only_the_current_token`) dan web SPA session HttpOnly (`web_login`, `web_logout_invalidates_the_session`) sesuai keputusan decision log 2026-11-01.
 - [x] Endpoint profil hanya mengembalikan informasi pengguna yang berhak dilihat dan tidak menampilkan hash password atau secret. — Lulus; `UserResource` whitelist field + `test_profile_returns_only_safe_user_fields`.
 - [x] User yang berhasil onboarding dapat membuat satu Business dan Outlet pertama. — Lulus; `POST /api/v1/businesses` + `CreateBusinessAction`.
+- [x] Owner self-register yang emailnya belum terverifikasi tetap dapat menyelesaikan setup dan membuka workspace; alert verifikasi tampil setelah `membership` tersedia. — Lulus; `test_registration_sends_verification_and_setup_stays_available`, `shows a setup reminder while letting an unverified owner use the workspace`, `hides the reminder after the profile reports a verified email` (`npm run test`: 78 passed).
 - [x] Pembuatan Business, Outlet, dan relasi awal yang perlu konsisten dilakukan secara atomik; kegagalan di tengah tidak meninggalkan onboarding dalam keadaan rusak. — Lulus; `DB::transaction` + `test_onboarding_rolls_back_when_membership_creation_fails` + `test_invalid_onboarding_leaves_no_partial_records`.
 - [x] User yang belum memiliki akses tidak dapat membaca atau mengubah Business/Outlet pengguna lain dengan mengganti ID pada URL atau payload. — Lulus; `BusinessTenantIsolationTest` (4 test) memakai scope `Business::visibleTo()`/`visibleToOutlet`.
 - [x] Pengaturan dasar Business dan Outlet dapat dibuat/dibaca/diperbarui sesuai scope yang disetujui. — Lulus; business `name`, outlet `name`/`phone`/`address` komposit; `test_business_and_outlet_settings_can_be_read_and_updated` + `test_invalid_settings_update_is_rejected_without_changing_data`.
@@ -116,6 +117,7 @@ Membangun relasi membership antara user dan business, role sebagai permission pr
 - [x] Akses outlet yang diizinkan berfungsi; akses ke outlet di luar cakupan ditolak walaupun user terdaftar di Business yang sama. — Lulus; `canAccessOutlet()` dipakai konsisten di Order/Payment/Cash/Report/Checkout; akses di luar cakupan → 404 tanpa bocoran data (D-05 disetujui).
 - [x] Owner mendapatkan permission default yang cukup untuk onboarding, POS, payment, cash, products, reports, settings dan billing sesuai hak akses dan scope fitur yang sudah tersedia. — Lulus; Owner = seluruh katalog D-03 (43 permission setelah D-36); endpoint settings/billing memang scope fase lain.
 - [x] Pembuatan employee/invitation dan assignment membership, role/permission, serta outlet access dapat divalidasi sesuai alur yang diimplementasikan. — Lulus; direct-create tanpa email invitation difinalisasi (keputusan 2026-11-16); token dicabut saat deaktivasi/hard delete; Manager hanya dapat grant outlet miliknya sendiri.
+- [x] Owner dengan email belum terverifikasi tidak dapat membuat anggota baru, dan akun employee yang dibuat Owner tetap otomatis terverifikasi. — Lulus; `test_unverified_owner_cannot_invite_member_or_run_transactions` + `test_member_created_by_owner_is_verified_automatically`.
 - [x] Owner dapat tetap menggunakan POS setelah employee dibuat; employee setup bukan prasyarat untuk memulai penjualan. — Lulus; `test_owner_can_operate_without_creating_any_employee`.
 - [x] Test otomatis mencakup izin diberikan, izin ditolak, membership nonaktif, dan akses outlet yang tidak diizinkan. — Lulus; 17 test Phase 2 passed (114 assertions), suite penuh 133 passed (969 assertions) pada 2026-11-16.
 - [x] Perubahan permission penting tercatat dalam audit log ketika fitur audit yang relevan tersedia; bila audit belum dibangun, kebutuhan tersebut dicatat sebagai dependency. — Terhalang/disetujui: modul audit belum dibangun; dicatat sebagai dependency D-28 dan pengecualian status fase ini.
@@ -190,6 +192,7 @@ Menyelesaikan alur penjualan inti: pencarian/pemilihan menu, cart, kuantitas, ch
 - [ ] Dua request bersamaan tidak menghasilkan duplikasi akibat race condition pada invariant yang dilindungi.
 - [ ] Payment mencatat relasi order, metode, jumlah, status, reference, waktu, dan actor sesuai model pada requirement payment dan data model.
 - [ ] Test mencakup checkout sukses, validasi gagal, rollback, duplicate retry, permission ditolak, dan akses silang business/outlet.
+- [x] Endpoint write transaksi menolak email unverified dengan `403` berisi pesan verifikasi, lalu terbuka setelah verifikasi; gate mencakup create/cancel order dan confirm payment. — Lulus; `test_unverified_owner_cannot_invite_member_or_run_transactions` + `test_owner_can_verify_email_via_signed_link_and_unlock_business` (`docker compose exec -T api php artisan test`: 165 passed).
 - [ ] Riwayat transaksi dan receipt menampilkan nilai snapshot transaksi, bukan harga catalog terkini.
 
 ## Cara verifikasi / bukti
@@ -220,6 +223,7 @@ Mencatat tanggung jawab kas melalui Cash Session, bukan membangun shift/HR manag
 - [ ] Pengguna tanpa permission/outlet access tidak dapat membuka, melihat, atau menutup session milik konteks yang tidak diizinkan.
 - [ ] Test unit untuk formula expected cash/variance mencakup nilai nol, arus kas masuk/keluar, refund, dan selisih positif/negatif.
 - [ ] Feature test mencakup open, close, kondisi status tidak valid, dan isolasi outlet.
+- [x] Gate verifikasi email berlaku untuk open/movement/close Cash Session; open dengan email unverified ditolak `403` dan pesan backend tampil di UI. — Lulus; `test_unverified_owner_cannot_invite_member_or_run_transactions` (open) + `menampilkan pesan verifikasi saat membuka kas ditolak`; movement/close memakai middleware yang sama di `routes/api.php`.
 
 ## Cara verifikasi / bukti
 

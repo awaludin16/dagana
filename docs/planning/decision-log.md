@@ -556,7 +556,7 @@ Dagana akan diinisialisasi ulang dari baseline project baru. Ini adalah keputusa
 
 ## Keputusan email akun (2026-11-18)
 
-Status: **Disetujui** (scope MVP, implementasi selesai 2026-11-18).
+Status: **Disetujui, direvisi 2026-11-26** (lihat entry “Revisi gate transaksi” di bawah).
 
 Keputusan:
 
@@ -571,3 +571,17 @@ Keputusan:
 Dampak implementasi: middleware `EnsureEmailVerified` (alias `email-verified`) dipakai di `POST /businesses` dan di dalam `EnsurePermission`; `config/passwords.php` dibuat (belum ada sebelumnya); tabel `password_reset_tokens` (migration guard `hasTable` karena tabel sudah ada di DB dev lama); UI admin-web menambah halaman `/forgot-password`, `/reset-password`, `/verify-email`, layar `VerifyEmailRequired` pada `RequireSession`, dan link "Lupa kata sandi?" di halaman login. POS mobile MVP cukup membuka URL halaman reset web (belum ada UI native — dibuka lewat browser).
 
 Catatan operasional: `apps/api/.env` milik developer (tidak dikomit) sempat berisi `MAIL_HOST=://gmail.com` yang salah format; untuk SMTP Gmail gunakan host `smtp.gmail.com`, port `587`, enkripsi `tls`, dengan app password.
+
+## Revisi gate verifikasi email — transaksi pertama (2026-11-26)
+
+Status: **Disetujui** (Product Owner, 2026-11-26). Menggantikan posisi gate pada entry 2026-11-18; poin 2–7 dari entry tersebut tetap berlaku.
+
+Keputusan:
+
+1. **Verifikasi email tidak lagi menjadi prasyarat onboarding.** Owner self-register boleh login, membuat Business + Outlet pertama, mengelola kategori, produk, dan stok sebelum email terverifikasi.
+2. **Verifikasi wajib untuk transaksi dan undangan anggota.** Middleware `email-verified` dipakai pada `POST /orders`, `POST /orders/{order}/cancel`, `POST /payments/{payment}/confirm`, `POST /cash-sessions`, `POST /cash-sessions/{session}/movements`, dan `POST /cash-sessions/{session}/close`, serta pada `POST /members` dengan aksi `mengundang anggota`. Endpoint baca, pembuatan outlet tambahan, dan setup/catalog tetap hanya memakai `permission:*`.
+3. **`EnsurePermission` tidak lagi memanggil `EnsureEmailVerified::assertVerified()`**; pengecekan menjadi milik route yang ditentukan. Pesan 403 memakai aksi: “Verifikasi email sebelum melakukan transaksi...” untuk transaksi dan “Verifikasi email sebelum mengundang anggota...” untuk `POST /members`.
+4. **Alert in-app setelah setup minimal selesai.** Admin-web menampilkan banner pada layout workspace selama `membership` ada dan `email_verified_at` masih null: “Setup bisnis selesai” + ajakan verifikasi + tombol kirim ulang tautan + tombol perbarui status dari `/me`. Tidak ada email/notifikasi baru; email verifikasi tetap dikirim saat registrasi.
+5. Endpoint QR order yang akan datang wajib memakai middleware `email-verified` yang sama agar tidak menjadi celah transaksi unverified.
+
+Alasan: alur produk mengutamakan “Mulai Jualan”; menunggu email sebelum membuat katalog menambah friksi bagi merchant pertama. Email tetap dibutuhkan untuk pemulihan akun dan transaksi, sehingga gate dipindah, bukan dihapus. `POST /members` ikut digate karena Owner memvouch email karyawan yang akan mendapat akses; pembuatan outlet tambahan sengaja tetap terbuka karena masih bagian setup. Employee yang dibuat Owner dan user lama tetap terverifikasi seperti keputusan sebelumnya.

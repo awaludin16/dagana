@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionProvider } from '@/auth/SessionProvider'
 import { routes } from '@/router'
 
-const user = { id: 8, name: 'Ayu', email: 'ayu@example.com', email_verified_at: '2026-01-01T00:00:00+00:00' }
+const user = {
+  id: 8,
+  name: 'Ayu',
+  email: 'ayu@example.com',
+  email_verified_at: '2026-01-01T00:00:00+00:00',
+}
 const outlet = { id: 23, name: 'Outlet Utama' }
 const membership = {
   id: 1,
@@ -146,6 +151,39 @@ describe('cash session (Phase 5)', () => {
       outlet_id: outlet.id,
       opening_cash: 500000,
     })
+  })
+
+  it('menampilkan pesan verifikasi saat membuka kas ditolak', async () => {
+    mockApi(async (url, method) => {
+      if (url.pathname.endsWith('/me')) {
+        return jsonResponse({
+          data: { ...user, email_verified_at: null, membership },
+        })
+      }
+      if (url.pathname.endsWith('/cash-sessions') && method === 'GET') {
+        return jsonResponse(pageResponse([]))
+      }
+      if (url.pathname.endsWith('/cash-sessions') && method === 'POST') {
+        return jsonResponse(
+          {
+            message:
+              'Verifikasi email sebelum melakukan transaksi. Buka tautan verifikasi yang dikirim ke email Anda.',
+          },
+          403,
+        )
+      }
+      return null
+    })
+
+    renderCash()
+
+    expect(await screen.findByText(/Belum ada Cash Session aktif/)).toBeVisible()
+    fireEvent.input(screen.getByLabelText('Kas awal (Rp)'), { target: { value: '500000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buka session' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Verifikasi email sebelum melakukan transaksi/i,
+    )
   })
 
   it('menampilkan ringkasan session aktif, ledger, dan variance hasil server', async () => {

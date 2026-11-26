@@ -2,7 +2,9 @@ import {
   ChartColumn,
   CircleUserRound,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
+  MailCheck,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -16,6 +18,8 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+
+import { useMutation } from '@tanstack/react-query'
 
 import { useSession } from '@/auth/SessionContext'
 import { useAccess } from '@/auth/useAccess'
@@ -66,11 +70,18 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
 ]
 
 export function AppLayout() {
-  const { user, endSession } = useSession()
+  const { user, startSession, endSession } = useSession()
   const access = useAccess()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const resend = useMutation({ mutationFn: api.resendVerification })
+  const refresh = useMutation({
+    mutationFn: async () => {
+      const profile = await api.profile()
+      if (profile) startSession(profile)
+    },
+  })
 
   async function handleLogout() {
     let notice: string | undefined
@@ -252,6 +263,72 @@ export function AppLayout() {
         )}
       >
         <main id="main" className="mx-auto w-full max-w-6xl p-4 sm:px-4 sm:py-6">
+          {user?.email_verified_at === null && access.membership ? (
+            <section
+              aria-labelledby="verification-reminder-title"
+              role="status"
+              className="mb-4 rounded-xl border border-dagana-warning/20 bg-dagana-warning-container p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <MailCheck
+                    aria-hidden="true"
+                    className="mt-0.5 size-5 shrink-0 text-dagana-primary"
+                  />
+                  <div>
+                    <p
+                      id="verification-reminder-title"
+                      className="text-sm font-semibold text-dagana-primary"
+                    >
+                      Setup bisnis selesai
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Bisnis dan outlet sudah siap. Verifikasi email sebelum menggunakan fitur-fitur
+                      Dagana.
+                    </p>
+                    {resend.isError ? (
+                      <p role="alert" className="mt-2 text-sm text-destructive">
+                        Tautan verifikasi belum dapat dikirim. Coba lagi.
+                      </p>
+                    ) : null}
+                    {refresh.isError ? (
+                      <p role="alert" className="mt-2 text-sm text-destructive">
+                        Status verifikasi belum dapat diperbarui. Coba lagi.
+                      </p>
+                    ) : null}
+                    {resend.data?.message ? (
+                      <p className="mt-2 text-sm">{resend.data.message}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => resend.mutate()}
+                    disabled={resend.isPending || refresh.isPending}
+                  >
+                    {resend.isPending ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                      />
+                    ) : null}
+                    Kirim ulang tautan
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => refresh.mutate()}
+                    disabled={resend.isPending || refresh.isPending}
+                  >
+                    Sudah verifikasi? Perbarui
+                  </Button>
+                </div>
+              </div>
+            </section>
+          ) : null}
           <Outlet />
         </main>
       </div>
