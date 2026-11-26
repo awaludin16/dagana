@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,6 +30,16 @@ class UpdateProductStockRequest extends FormRequest
             'quantity' => ['present', 'nullable', 'integer', 'min:0', 'max:1000000'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'restore_to_unlimited' => [
+                'sometimes',
+                'boolean',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $quantity = $this->input('quantity');
+                    if ($value && ($quantity === null || (int) $quantity !== 0)) {
+                        $fail('Penanda kembalikan ke tanpa batas hanya berlaku untuk stok 0.');
+                    }
+                },
+            ],
         ];
     }
 }

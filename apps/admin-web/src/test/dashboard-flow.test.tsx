@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SessionProvider } from '@/auth/SessionProvider'
 import { routes } from '@/router'
 
-const user = { id: 8, name: 'Ayu', email: 'ayu@example.com', email_verified_at: '2026-01-01T00:00:00+00:00' }
+const user = {
+  id: 8,
+  name: 'Ayu',
+  email: 'ayu@example.com',
+  email_verified_at: '2026-01-01T00:00:00+00:00',
+}
 const outletA = { id: 23, name: 'Outlet Kopi' }
 const outletB = { id: 24, name: 'Outlet Roti' }
 
@@ -16,7 +21,15 @@ const ownerMembership = {
   status: 'ACTIVE',
   business: { id: 12, name: 'Kedai Pagi' },
   outlets: [outletA, outletB],
-  permissions: ['reports.read', 'cash.read', 'orders.read', 'orders.create'],
+  permissions: [
+    'reports.read',
+    'cash.read',
+    'orders.read',
+    'orders.create',
+    'categories.read',
+    'products.read',
+    'products.update_stock',
+  ],
 }
 
 // Fixture: rentang 1–7 Nov (7 hari). Kartu memakai hari terakhir rentang
@@ -180,9 +193,21 @@ describe('dashboard (Owner Dashboard)', () => {
     // Primary action menuju POS.
     expect(screen.getByRole('link', { name: 'Mulai Jualan' })).toHaveAttribute('href', '/pos')
 
-    // Navigasi bergrup: Dashboard, kategori Operasional, dan Pengaturan.
+    // Navigasi bergrup: Dashboard, Operasional (Katalog dapat dibuka), dan Pengaturan.
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
     expect(screen.getByText('Operasional')).toBeVisible()
+    const catalogButton = screen.getByRole('button', { name: 'Katalog' })
+    expect(catalogButton).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(catalogButton)
+    expect(catalogButton).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Kategori dan menu' })).toHaveAttribute(
+      'href',
+      '/catalog',
+    )
+    expect(screen.getByRole('link', { name: 'Stok menu' })).toHaveAttribute(
+      'href',
+      '/catalog/stock',
+    )
     expect(screen.getByText('Analitik')).toBeVisible()
     expect(screen.getByText('Pengaturan')).toBeVisible()
   })

@@ -26,6 +26,8 @@ export type Product = {
   low_stock_threshold?: number | null
   /** true bila stok <= batas. Hanya ada dengan outlet_id. */
   low_stock?: boolean
+  /** true bila stok 0 dibuat dari menu tanpa stok; habis dibatalkan → tanpa batas. */
+  restore_to_unlimited?: boolean | null
 }
 
 export type CatalogPage<T> = {
@@ -50,18 +52,12 @@ export type CatalogListParams = {
 
 export type CategoryInput = Pick<Category, 'name' | 'is_active'>
 
-export type ProductInput = Pick<
-  Product,
-  'name' | 'price' | 'category_id' | 'is_active' | 'is_available'
-> & {
-  /** Dipakai hanya saat create dengan satu outlet (D-38). */
-  initial_stock?: number | null
-  initial_stock_outlet_id?: number
-}
+export type ProductInput = Pick<Product, 'name' | 'price' | 'category_id' | 'is_active'>
 
 export type ProductStockInput = {
   outlet_id: number
   quantity: number | null
   low_stock_threshold?: number | null
   reason?: string
+  restore_to_unlimited?: boolean
 }

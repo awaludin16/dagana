@@ -185,13 +185,13 @@ describe('katalog (Phase 3)', () => {
         price: 15000,
         category_id: category.id,
         is_active: true,
-        is_available: true,
       })
     })
-    expect(screen.getByRole('button', { name: 'Cari' })).toBeVisible()
+    const menuSection = screen.getByRole('heading', { name: 'Menu' }).closest('section')
+    expect(within(menuSection as HTMLElement).getByRole('button', { name: 'Cari' })).toBeVisible()
   })
 
-  it('menyimpan stok awal saat membuat menu di satu outlet', async () => {
+  it('memakai toggle status aktif dan tidak menampilkan input stok saat membuat menu', async () => {
     const fetchMock = mockApi(async (url, init) => {
       if (url.pathname.endsWith('/me')) return jsonResponse({ data: { ...user, membership } })
       if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
@@ -205,13 +205,18 @@ describe('katalog (Phase 3)', () => {
     renderCatalog()
     fireEvent.click(await screen.findByRole('button', { name: 'Tambah menu' }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByLabelText('Stok awal (opsional)')).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Tersedia untuk dijual')).not.toBeInTheDocument()
+
+    const toggle = within(dialog).getByRole('switch', { name: 'Menu aktif' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+
     fireEvent.change(within(dialog).getByLabelText('Nama menu'), {
       target: { value: 'Es Kopi Susu' },
     })
     fireEvent.change(within(dialog).getByLabelText('Harga (Rp)'), { target: { value: '15000' } })
-    fireEvent.change(within(dialog).getByLabelText('Stok awal (opsional)'), {
-      target: { value: '6' },
-    })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan menu' }))
 
     await waitFor(() => {
@@ -219,32 +224,30 @@ describe('katalog (Phase 3)', () => {
         ([input, init]) => String(input).endsWith('/products') && init?.method === 'POST',
       )
       expect(request).toBeDefined()
-      expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
-        initial_stock: 6,
-        initial_stock_outlet_id: outlet.id,
-      })
+      expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ is_active: false })
     })
   })
 
-  it('menampilkan stok habis di kolom stok dan status', async () => {
-    const soldOut = {
-      ...product,
-      is_available_at_outlet: false,
-      stock_quantity: 0,
-      low_stock_threshold: 10,
-      low_stock: true,
-    }
+  it('memakai tab Menu dan Kategori serta tanpa aksi stok', async () => {
     mockApi(async (url) => {
       if (url.pathname.endsWith('/me')) return jsonResponse({ data: { ...user, membership } })
       if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
-      if (url.pathname.endsWith('/products')) return jsonResponse(pageResponse([soldOut]))
+      if (url.pathname.endsWith('/products')) return jsonResponse(pageResponse([product]))
       return null
     })
 
     renderCatalog()
-    expect(await screen.findByRole('columnheader', { name: 'Stok' })).toBeVisible()
-    expect(screen.getAllByText('Habis').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Habis di outlet ini').length).toBeGreaterThan(0)
+    expect(await screen.findByRole('tab', { name: 'Menu' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('heading', { name: 'Menu' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Kategori' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Kategori' }))
+    expect(await screen.findByRole('heading', { name: 'Kategori' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Menu' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Stok' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ubah stok/ })).not.toBeInTheDocument()
   })
 
   it('mencari dan memaginasi kategori memakai filter API', async () => {
@@ -269,15 +272,18 @@ describe('katalog (Phase 3)', () => {
 
     renderCatalog()
     await screen.findByRole('button', { name: 'Tambah menu' })
-    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
-    expect(await screen.findAllByText('Minuman')).toHaveLength(2)
-    fireEvent.change(screen.getByLabelText('Cari kategori'), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Kategori' }))
+    const categorySection = screen.getByRole('heading', { name: 'Kategori' }).closest('section')
+    expect(categorySection).not.toBeNull()
+    const scoped = within(categorySection as HTMLElement)
+    expect(await scoped.findAllByText('Minuman')).toHaveLength(2)
+    fireEvent.change(scoped.getByLabelText('Cari kategori'), {
       target: { value: 'minuman' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
-    await screen.findByText(/Halaman 1 dari 2/)
-    fireEvent.click(screen.getByRole('button', { name: 'Berikutnya' }))
-    expect(await screen.findAllByText('Minuman Hangat')).toHaveLength(2)
+    fireEvent.click(scoped.getByRole('button', { name: 'Cari' }))
+    await scoped.findByText(/Halaman 1 dari 2/)
+    fireEvent.click(scoped.getByRole('button', { name: 'Berikutnya' }))
+    expect(await scoped.findAllByText('Minuman Hangat')).toHaveLength(2)
 
     expect(
       fetchMock.mock.calls.some(
@@ -350,33 +356,19 @@ describe('katalog (Phase 3)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('menampilkan status sesuai stok pada outlet terpilih', async () => {
-    const branch = { ...outlet, id: 24, name: 'Outlet Cabang' }
-    const multiOutletMembership = { ...membership, outlets: [outlet, branch] }
-    const fetchMock = mockApi(async (url) => {
-      if (url.pathname.endsWith('/me')) {
-        return jsonResponse({ data: { ...user, membership: multiOutletMembership } })
-      }
+  it('tidak menampilkan pemilih outlet atau aksi stok di katalog', async () => {
+    mockApi(async (url) => {
+      if (url.pathname.endsWith('/me')) return jsonResponse({ data: { ...user, membership } })
       if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
-      if (url.pathname.endsWith('/products')) {
-        const outletId = url.searchParams.get('outlet_id')
-        const soldOutAtBranch = Number(outletId) === branch.id
-        return jsonResponse(
-          pageResponse([
-            {
-              ...product,
-              is_available_at_outlet: !soldOutAtBranch,
-              stock_quantity: soldOutAtBranch ? 0 : 4,
-            },
-          ]),
-        )
-      }
+      if (url.pathname.endsWith('/products')) return jsonResponse(pageResponse([product]))
       return null
     })
 
     renderCatalog()
     await screen.findAllByText('Es Kopi Susu')
-    expect((await screen.findAllByText('Tersedia di outlet ini')).length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText('Outlet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Stok' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ubah stok/ })).not.toBeInTheDocument()
 
     // Regresi: daftar mobile tidak boleh berada di dalam container `hidden md:block`.
     const mobileList = screen
@@ -384,100 +376,6 @@ describe('katalog (Phase 3)', () => {
       .find((node) => node.textContent?.includes('Es Kopi Susu'))
     expect(mobileList).toBeDefined()
     expect(mobileList?.closest('.hidden')).toBeNull()
-
-    fireEvent.change(screen.getByLabelText('Outlet'), { target: { value: String(branch.id) } })
-    await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(
-          ([input]) => new URL(String(input)).searchParams.get('outlet_id') === String(branch.id),
-        ),
-      ).toBe(true)
-      expect(screen.getAllByText('Habis di outlet ini').length).toBeGreaterThan(0)
-    })
-  })
-
-  it('mengubah stok menu untuk outlet terpilih', async () => {
-    const stockMembership = {
-      ...membership,
-      permissions: [...catalogPermissions, 'products.update_stock'],
-    }
-    const tracked = {
-      ...product,
-      is_available_at_outlet: true,
-      stock_quantity: 4,
-      low_stock_threshold: 10,
-      low_stock: true,
-    }
-    const fetchMock = mockApi(async (url, init) => {
-      if (url.pathname.endsWith('/me')) {
-        return jsonResponse({ data: { ...user, membership: stockMembership } })
-      }
-      if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
-      if (url.pathname.endsWith('/products/9/stock') && init?.method === 'PATCH') {
-        return jsonResponse({ data: { ...tracked, stock_quantity: 7 } })
-      }
-      if (url.pathname.endsWith('/products')) {
-        return jsonResponse(pageResponse([tracked]))
-      }
-      return null
-    })
-
-    renderCatalog()
-    expect(await screen.findByRole('columnheader', { name: 'Stok' })).toBeVisible()
-    expect(screen.getAllByText('Menipis').length).toBeGreaterThan(0)
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Ubah stok Es Kopi Susu' })[0])
-    fireEvent.change(await screen.findByLabelText('Stok tersedia'), { target: { value: '7' } })
-    expect(screen.getByLabelText('Peringatan stok menipis (opsional)')).toHaveValue(10)
-    fireEvent.change(screen.getByLabelText('Alasan (opsional)'), {
-      target: { value: 'Stok awal' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Simpan stok' }))
-
-    await waitFor(() => {
-      const request = fetchMock.mock.calls.find(
-        ([input, init]) => String(input).endsWith('/products/9/stock') && init?.method === 'PATCH',
-      )
-      expect(request).toBeDefined()
-      expect(JSON.parse(String(request?.[1]?.body))).toEqual({
-        outlet_id: outlet.id,
-        quantity: 7,
-        low_stock_threshold: 10,
-        reason: 'Stok awal',
-      })
-    })
-    expect(
-      await screen.findByText('Stok Es Kopi Susu di Outlet Utama diperbarui menjadi 7.'),
-    ).toBeDefined()
-  })
-
-  it('memberi kasier aksi ubah stok', async () => {
-    const cashierMembership = {
-      ...membership,
-      role: 'CASHIER',
-      permissions: ['outlets.read', 'products.read', 'products.update_stock'],
-    }
-    const tracked = {
-      ...product,
-      is_available_at_outlet: true,
-      stock_quantity: 3,
-      low_stock_threshold: 10,
-      low_stock: true,
-    }
-    mockApi(async (url) => {
-      if (url.pathname.endsWith('/me')) {
-        return jsonResponse({ data: { ...user, membership: cashierMembership } })
-      }
-      if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
-      if (url.pathname.endsWith('/products')) return jsonResponse(pageResponse([tracked]))
-      return null
-    })
-
-    renderCatalog()
-    expect(await screen.findByRole('columnheader', { name: 'Stok' })).toBeVisible()
-    expect(
-      screen.getAllByRole('button', { name: 'Ubah stok Es Kopi Susu' }).length,
-    ).toBeGreaterThan(0)
   })
 
   it('mengaktifkan kembali menu nonaktif dari dropdown aksi', async () => {

@@ -145,6 +145,7 @@ class ProductController extends Controller
         $nextQuantity = $requestedQuantity === null ? null : (int) $requestedQuantity;
         $hasThresholdInput = $request->exists('low_stock_threshold');
         $requestedThreshold = $request->validated('low_stock_threshold');
+        $restoreToUnlimited = $nextQuantity === 0 && $request->boolean('restore_to_unlimited');
 
         if ($nextQuantity === null && $hasThresholdInput && $requestedThreshold !== null) {
             throw ValidationException::withMessages([
@@ -152,7 +153,7 @@ class ProductController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($businessId, $model, $outletId, $nextQuantity, $hasThresholdInput, $requestedThreshold, $request): void {
+        DB::transaction(function () use ($businessId, $model, $outletId, $nextQuantity, $hasThresholdInput, $requestedThreshold, $restoreToUnlimited, $request): void {
             $stock = ProductStock::query()
                 ->where('business_id', $businessId)
                 ->where('product_id', $model->id)
@@ -160,6 +161,7 @@ class ProductController extends Controller
                 ->lockForUpdate()
                 ->first();
 
+            $hadStock = $stock !== null;
             $previousQuantity = $stock?->quantity ?? 0;
             $threshold = $hasThresholdInput
                 ? ($requestedThreshold === null ? ProductStock::DEFAULT_LOW_STOCK_THRESHOLD : (int) $requestedThreshold)
@@ -170,6 +172,7 @@ class ProductController extends Controller
             } elseif ($stock !== null) {
                 $stock->quantity = $nextQuantity;
                 $stock->low_stock_threshold = $threshold;
+                $stock->restore_to_unlimited = $restoreToUnlimited;
                 $stock->save();
             } else {
                 ProductStock::create([
@@ -178,12 +181,17 @@ class ProductController extends Controller
                     'outlet_id' => $outletId,
                     'quantity' => $nextQuantity,
                     'low_stock_threshold' => $threshold,
+                    'restore_to_unlimited' => $restoreToUnlimited,
                 ]);
             }
 
             $change = ($nextQuantity ?? 0) - $previousQuantity;
 
-            if ($change !== 0) {
+            $shouldRecordMovement = $change !== 0
+                || (! $hadStock && $restoreToUnlimited)
+                || ($hadStock && $nextQuantity === null && $previousQuantity === 0);
+
+            if ($shouldRecordMovement) {
                 ProductStockMovement::create([
                     'business_id' => $businessId,
                     'product_id' => $model->id,

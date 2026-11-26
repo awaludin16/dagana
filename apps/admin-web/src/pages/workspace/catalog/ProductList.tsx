@@ -1,4 +1,4 @@
-import { Eye, Pencil } from 'lucide-react'
+import { Eye } from 'lucide-react'
 
 import { ProductStatus, ProductThumbnail } from '@/components/ProductPresentation'
 import { Button } from '@/components/ui/button'
@@ -13,38 +13,13 @@ import {
 import { formatRupiah } from '@/lib/order-format'
 import type { Product } from '@/types'
 
-import { StockCell } from './StockCell'
-
 export function ProductList({
   items,
-  outletId,
-  canUpdateStock,
-  onEditStock,
   onView,
 }: {
   items: Product[]
-  outletId?: number
-  canUpdateStock: boolean
-  onEditStock: (item: Product) => void
   onView: (item: Product) => void
 }) {
-  const editStock = (item: Product) =>
-    outletId && canUpdateStock ? (
-      <Button
-        type="button"
-        variant="original"
-        size="icon"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={`Ubah stok ${item.name}`}
-        onClick={() => onEditStock(item)}
-      >
-        <Pencil aria-hidden="true" />
-      </Button>
-    ) : null
-
-  const hasTrackedStock = items.some((item) => item.stock_quantity != null)
-  const outletSelected = outletId !== undefined
-
   return (
     <>
       <div className="hidden md:block">
@@ -54,7 +29,6 @@ export function ProductList({
               <TableHead className="p-4">Menu</TableHead>
               <TableHead className="p-4">Kategori</TableHead>
               <TableHead className="p-4">Harga</TableHead>
-              {hasTrackedStock ? <TableHead className="p-4">Stok</TableHead> : null}
               <TableHead className="p-4">Status</TableHead>
               <TableHead className="p-4">Tindakan</TableHead>
             </TableRow>
@@ -72,28 +46,20 @@ export function ProductList({
                   {item.category?.name ?? 'Tanpa kategori'}
                 </TableCell>
                 <TableCell className="p-4 tabular-nums">{formatRupiah(item.price)}</TableCell>
-                {hasTrackedStock ? (
-                  <TableCell className="p-4">
-                    <StockCell item={item} />
-                  </TableCell>
-                ) : null}
                 <TableCell className="p-4">
-                  <ProductStatus item={item} outletSelected={outletSelected} />
+                  <ProductStatus item={item} outletSelected={false} />
                 </TableCell>
                 <TableCell className="p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {editStock(item)}
-                    <Button
-                      type="button"
-                      variant="original"
-                      size="icon"
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label={`Lihat detail ${item.name}`}
-                      onClick={() => onView(item)}
-                    >
-                      <Eye aria-hidden="true" />
-                    </Button>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="original"
+                    size="icon"
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label={`Lihat detail ${item.name}`}
+                    onClick={() => onView(item)}
+                  >
+                    <Eye aria-hidden="true" />
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -112,12 +78,9 @@ export function ProductList({
               <div className="flex items-center gap-3">
                 <ProductThumbnail item={item} />
                 <span className="min-w-0 flex-1 break-words font-semibold">{item.name}</span>
-                <ProductStatus item={item} outletSelected={outletSelected} />
+                <ProductStatus item={item} outletSelected={false} />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-semibold tabular-nums">{formatRupiah(item.price)}</span>
-                {hasTrackedStock ? <StockCell item={item} /> : null}
-              </div>
+              <span className="font-semibold tabular-nums">{formatRupiah(item.price)}</span>
             </button>
           </li>
         ))}
