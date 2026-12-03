@@ -17,10 +17,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-
-import { useMutation } from '@tanstack/react-query'
 
 import { useMutation } from '@tanstack/react-query'
 
@@ -93,10 +91,13 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
-  const [catalogOpen, setCatalogOpen] = useState(() => location.pathname.startsWith('/catalog'))
-  useEffect(() => {
-    if (location.pathname.startsWith('/catalog')) setCatalogOpen(true)
-  }, [location.pathname])
+  const [catalogOverride, setCatalogOverride] = useState<{ path: string; open: boolean } | null>(
+    null,
+  )
+  const catalogOpen =
+    catalogOverride?.path === location.pathname
+      ? catalogOverride.open
+      : location.pathname.startsWith('/catalog')
   const resend = useMutation({ mutationFn: api.resendVerification })
   const refresh = useMutation({
     mutationFn: async () => {
@@ -242,7 +243,9 @@ export function AppLayout() {
                           type="button"
                           aria-expanded={catalogOpen}
                           aria-controls="catalog-submenu"
-                          onClick={() => setCatalogOpen((value) => !value)}
+                          onClick={() =>
+                            setCatalogOverride({ path: location.pathname, open: !catalogOpen })
+                          }
                           className={cn(
                             'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition',
                             location.pathname.startsWith('/catalog')
