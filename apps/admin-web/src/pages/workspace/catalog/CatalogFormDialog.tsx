@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ImageIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Trash } from 'lucide-react'
 
 import { FormField } from '@/components/FormField'
@@ -57,6 +57,7 @@ function CategoryFormDialog({ item, isSaving, onClose, onSubmit }: CategoryDialo
     resolver: zodResolver(categorySchema),
     defaultValues: { name: item?.name ?? '', is_active: item?.is_active ?? true },
   })
+  const isActive = useWatch({ control: form.control, name: 'is_active' })
 
   async function save(values: CategoryFormValues) {
     try {
@@ -92,7 +93,7 @@ function CategoryFormDialog({ item, isSaving, onClose, onSubmit }: CategoryDialo
           />
           <ToggleSwitch
             label="Kategori aktif"
-            checked={form.watch('is_active')}
+            checked={isActive}
             onChange={(next) =>
               form.setValue('is_active', next, { shouldValidate: true, shouldDirty: true })
             }
@@ -117,6 +118,7 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
   const [imageError, setImageError] = useState<string | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
+  const previewUrl = useRef<string | null>(null)
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -127,20 +129,23 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
       is_active: item?.is_active ?? true,
     },
   })
+  const price = useWatch({ control: form.control, name: 'price' })
+  const categoryId = useWatch({ control: form.control, name: 'category_id' })
+  const isActive = useWatch({ control: form.control, name: 'is_active' })
 
   useEffect(() => {
-    if (!imageFile) {
-      setPreview(null)
-      return
+    return () => {
+      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
     }
-
-    const url = URL.createObjectURL(imageFile)
-    setPreview(url)
-
-    return () => URL.revokeObjectURL(url)
-  }, [imageFile])
+  }, [])
 
   const currentImage = preview ?? (removeImage ? null : (item?.image_url ?? null))
+
+  function updatePreview(file: File | null) {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = file ? URL.createObjectURL(file) : null
+    setPreview(previewUrl.current)
+  }
 
   function chooseImage(file: File | null) {
     setImageError(null)
@@ -158,12 +163,14 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
 
     setRemoveImage(false)
     setImageFile(file)
+    updatePreview(file)
   }
 
   function clearImage() {
     setImageError(null)
     setImageFile(null)
     setRemoveImage(true)
+    updatePreview(null)
     if (imageInput.current) imageInput.current.value = ''
   }
 
@@ -214,7 +221,7 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
             label="Harga (Rp)"
             inputMode="numeric"
             autoComplete="off"
-            value={formatRupiahInput(String(form.watch('price') ?? ''))}
+            value={formatRupiahInput(String(price ?? ''))}
             onChange={(event) => {
               // Empty string jadi NaN agar tetap gagal validasi "Harga wajib diisi."
               const digits = event.target.value.replace(/\D/g, '')
@@ -306,7 +313,7 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
             <select
               id="product-category"
               className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
-              value={form.watch('category_id') ?? ''}
+              value={categoryId ?? ''}
               onChange={(event) =>
                 form.setValue(
                   'category_id',
@@ -335,7 +342,7 @@ function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: Pr
           </div>
           <ToggleSwitch
             label="Menu aktif"
-            checked={form.watch('is_active')}
+            checked={isActive}
             onChange={(next) =>
               form.setValue('is_active', next, { shouldValidate: true, shouldDirty: true })
             }
