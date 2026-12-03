@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table'
 import { api } from '@/lib/api'
 import { apiErrorMessage } from '@/lib/form-errors'
+import { formatRupiah } from '@/lib/order-format'
 import type { Product } from '@/types'
 
 import { Pagination } from './Pagination'
@@ -24,7 +25,7 @@ import { StockDialog } from './StockDialog'
 
 const PER_PAGE = 100
 const SELECT_CLASS =
-  'h-11 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:max-w-xs'
+  'h-11 md:ml-2 w-full rounded-lg border border-input bg-background px-3 font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:max-w-xs'
 
 type StockAction =
   | {
@@ -51,10 +52,13 @@ function stockStatus(item: Product) {
   if (item.stock_quantity != null && item.low_stock) {
     return {
       label: 'Menipis',
-      className: 'border-dagana-warning/40 text-dagana-warning',
+      className: 'border-dagana-warning/40 bg-dagana-warning/10 text-dagana-warning',
     }
   }
-  return { label: 'Cukup', className: 'border-dagana-success/40 text-dagana-success' }
+  return {
+    label: 'Cukup',
+    className: 'border-dagana-success/40 bg-dagana-success/10 text-dagana-success',
+  }
 }
 
 export function StockPage() {
@@ -142,7 +146,7 @@ export function StockPage() {
   function actions(item: Product) {
     const soldOut = isSoldOut(item)
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end md:justify-start gap-2">
         <Button
           type="button"
           variant="outline"
@@ -171,8 +175,8 @@ export function StockPage() {
         <p className="text-sm font-medium text-primary">Katalog</p>
         <h1 className="text-page-title tracking-tight">Stok Menu</h1>
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-          Atur stok menu yang sudah dibuat. Stok bersifat opsional: menu tanpa stok tetap dapat
-          dijual tanpa batas sampai ditandai habis.
+          Atur stok menu yang sudah dibuat. Menu tanpa stok tetap dapat dijual tanpa batas sampai
+          ditandai habis.
         </p>
       </header>
 
@@ -223,6 +227,7 @@ export function StockPage() {
                 <TableHeader>
                   <TableRow className="bg-muted/50">
                     <TableHead className="p-4">Nama</TableHead>
+                    <TableHead className="p-4">Harga</TableHead>
                     <TableHead className="p-4">Stok</TableHead>
                     <TableHead className="p-4">Status stok</TableHead>
                     <TableHead className="p-4">Tindakan</TableHead>
@@ -234,6 +239,9 @@ export function StockPage() {
                     return (
                       <TableRow key={item.id}>
                         <TableCell className="p-4 font-medium">{item.name}</TableCell>
+                        <TableCell className="p-4 tabular-nums">
+                          {formatRupiah(item.price)}
+                        </TableCell>
                         <TableCell className="p-4">
                           <StockCell item={item} />
                         </TableCell>
@@ -254,15 +262,18 @@ export function StockPage() {
                 const status = stockStatus(item)
                 return (
                   <li key={item.id} className="space-y-3 rounded-lg border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
                       <span className="font-semibold">{item.name}</span>
                       <Badge variant="outline" className={status.className}>
                         {status.label}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="text-muted-foreground">Stok</span>
-                      <StockCell item={item} />
+                    <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
+                      <span className="text-sm">{formatRupiah(item.price)}</span>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">Stok</span>
+                        <StockCell item={item} />
+                      </div>
                     </div>
                     {actions(item)}
                   </li>

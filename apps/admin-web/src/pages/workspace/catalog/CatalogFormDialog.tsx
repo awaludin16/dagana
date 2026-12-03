@@ -2,9 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ImageIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { Trash } from 'lucide-react'
 
 import { FormField } from '@/components/FormField'
-import { ProductStatus } from '@/components/ProductPresentation'
 import { ToggleSwitch } from '@/components/ToggleSwitch'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { apiErrorMessage, applyApiErrors, getFieldError } from '@/lib/form-errors'
-import { formatRupiah, formatRupiahInput } from '@/lib/order-format'
+import { formatRupiahInput } from '@/lib/order-format'
 import {
   categorySchema,
   productSchema,
@@ -37,12 +37,9 @@ type ProductDialogProps = {
   kind: 'product'
   item?: Product
   categories: Category[]
-  canUpdate: boolean
   isSaving: boolean
   onClose: () => void
   onSubmit: (input: ProductInput, images: ProductImageChanges) => Promise<void>
-  onDeactivate: (item: Product) => void
-  onActivate: (item: Product) => void
 }
 
 export type ProductImageChanges = {
@@ -114,17 +111,7 @@ function CategoryFormDialog({ item, isSaving, onClose, onSubmit }: CategoryDialo
   )
 }
 
-function ProductFormDialog({
-  item,
-  categories,
-  canUpdate,
-  isSaving,
-  onClose,
-  onSubmit,
-  onDeactivate,
-  onActivate,
-}: ProductDialogProps) {
-  const [editing, setEditing] = useState(!item)
+function ProductFormDialog({ item, categories, isSaving, onClose, onSubmit }: ProductDialogProps) {
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [removeImage, setRemoveImage] = useState(false)
   const [imageError, setImageError] = useState<string | null>(null)
@@ -200,75 +187,6 @@ function ProductFormDialog({
     }
   }
 
-  if (item && !editing) {
-    return (
-      <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Detail menu</DialogTitle>
-            <DialogDescription>Periksa informasi menu sebelum mengubahnya.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-5">
-            {item.image_url ? (
-              <img
-                src={item.image_url}
-                alt={`Gambar ${item.name}`}
-                className="aspect-video w-full rounded-lg border object-cover"
-              />
-            ) : (
-              <div className="flex aspect-[3/1] items-center justify-center rounded-lg border bg-muted text-muted-foreground">
-                <ImageIcon aria-hidden="true" className="size-8" />
-                <span className="sr-only">Menu ini belum memiliki gambar.</span>
-              </div>
-            )}
-            <dl className="grid gap-3 text-sm">
-              <div>
-                <dt className="text-muted-foreground">Nama menu</dt>
-                <dd className="font-medium">{item.name}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Harga</dt>
-                <dd className="tabular-nums">{formatRupiah(item.price)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Kategori</dt>
-                <dd>{item.category?.name ?? 'Tanpa kategori'}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Status</dt>
-                <dd className="mt-1">
-                  <ProductStatus item={item} outletSelected={false} />
-                </dd>
-              </div>
-            </dl>
-            <div className="flex flex-wrap gap-2">
-              {canUpdate ? (
-                <>
-                  <Button type="button" className="min-h-11" onClick={() => setEditing(true)}>
-                    Ubah menu
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    onClick={() => (item.is_active ? onDeactivate(item) : onActivate(item))}
-                  >
-                    {item.is_active ? 'Nonaktifkan' : 'Aktifkan kembali'}
-                  </Button>
-                </>
-              ) : null}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} className="min-h-11">
-              Tutup
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    )
-  }
-
   return (
     <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
       <DialogContent>
@@ -309,49 +227,78 @@ function ProductFormDialog({
             <label htmlFor="product-image" className="text-sm font-medium">
               Gambar menu
             </label>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3">
               {currentImage ? (
-                <img
-                  src={currentImage}
-                  alt="Pratinjau gambar menu"
-                  className="size-20 rounded-lg border object-cover"
-                />
+                <div className="flex flex-col items-center gap-2">
+                  <img
+                    src={currentImage}
+                    alt="Pratinjau gambar menu"
+                    className="size-20 rounded-lg border object-cover"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 w-20"
+                    onClick={clearImage}
+                    disabled={isSaving}
+                  >
+                    <Trash aria-hidden="true" className="size-4 text-destructive" />
+                  </Button>
+                </div>
               ) : (
                 <div className="flex size-20 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
                   <ImageIcon aria-hidden="true" className="size-6" />
                 </div>
               )}
-              <div className="flex flex-col gap-2">
-                <input
-                  ref={imageInput}
-                  id="product-image"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="block w-full max-w-64 text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground"
-                  onChange={(event) => chooseImage(event.target.files?.[0] ?? null)}
-                />
-                {currentImage ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    onClick={clearImage}
-                    disabled={isSaving}
-                  >
-                    Hapus gambar
-                  </Button>
-                ) : null}
+              <div className="max-w-full flex-1">
+                <label
+                  className="flex justify-center w-full h-32 px-4 transition border-2 border-gray-300 border-dashed rounded-md appearance-none cursor-pointer hover:border-gray-400 focus:outline-none"
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    chooseImage(event.dataTransfer.files?.[0] ?? null)
+                  }}
+                >
+                  <span className="flex flex-col justify-center items-center space-x-2">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="w-6 h-6 text-gray-600"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                      />
+                    </svg>
+                    <span className="text-sm font-medium text-gray-600 text-center">
+                      <span className="text-blue-600 underline">Klik untuk mengunggah</span> atau
+                      seret dan lepas
+                      <p className="pt-2 text-muted-foreground font-normal text-xs">
+                        JPEG, PNG, atau WebP (maksimal 5 MB).
+                      </p>
+                    </span>
+                  </span>
+                  <input
+                    ref={imageInput}
+                    id="product-image"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) => chooseImage(event.target.files?.[0] ?? null)}
+                  ></input>
+                </label>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground">
-              JPEG, PNG, atau WebP. Maksimal 5 MB dan dimensi 4096 x 4096 piksel.
-            </p>
-            {imageError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {imageError}
-              </p>
-            ) : null}
           </div>
+          {imageError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {imageError}
+            </p>
+          ) : null}
           <div className="space-y-1.5">
             <label htmlFor="product-category" className="text-sm font-medium">
               Kategori
@@ -397,7 +344,7 @@ function ProductFormDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={item ? () => setEditing(false) : onClose}
+              onClick={item ? () => onClose() : onClose}
               disabled={isSaving}
             >
               {item ? 'Kembali' : 'Batal'}

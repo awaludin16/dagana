@@ -25,26 +25,7 @@ export function ProductThumbnail({ item }: { item: Product }) {
   )
 }
 
-export function ProductStatus({
-  item,
-  outletSelected,
-}: {
-  item: Product
-  outletSelected: boolean
-}) {
-  const available = outletSelected
-    ? (item.is_available_at_outlet ?? item.is_available)
-    : item.is_available
-  const availabilityLabel = !outletSelected
-    ? available
-      ? 'Tersedia'
-      : 'Habis'
-    : !item.is_available
-      ? 'Habis di semua outlet'
-      : item.stock_quantity === 0 || !available
-        ? 'Habis di outlet ini'
-        : 'Tersedia di outlet ini'
-
+export function ProductStatus({ item }: { item: Product; outletSelected: boolean }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       <Badge
@@ -53,12 +34,6 @@ export function ProductStatus({
       >
         {item.is_active ? 'Aktif' : 'Nonaktif'}
       </Badge>
-      <Badge variant={available ? 'secondary' : 'destructive'}>{availabilityLabel}</Badge>
-      {outletSelected && item.low_stock ? (
-        <Badge variant="outline" className="border-dagana-warning/40 text-dagana-warning">
-          Menipis
-        </Badge>
-      ) : null}
     </div>
   )
 }
