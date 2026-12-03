@@ -112,15 +112,10 @@ function pageResponse<T>(items: T[], currentPage = 1, lastPage = 1, total = item
   }
 }
 
-async function openProductDetail(name = 'Es Kopi Susu') {
-  const trigger = (await screen.findAllByRole('button', { name: `Lihat detail ${name}` }))[0]
-  fireEvent.click(trigger)
-  return screen.findByRole('dialog')
-}
-
 async function openProductEditor(name = 'Es Kopi Susu') {
-  const detail = await openProductDetail(name)
-  fireEvent.click(within(detail).getByRole('button', { name: 'Ubah menu' }))
+  const trigger = (await screen.findAllByRole('button', { name: `Aksi lain untuk ${name}` }))[0]
+  fireEvent.pointerDown(trigger)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
   return screen.findByRole('dialog')
 }
 
@@ -297,7 +292,7 @@ describe('katalog (Phase 3)', () => {
     ).toBe(true)
   })
 
-  it('menonaktifkan menu melalui konfirmasi tanpa menghapus histori', async () => {
+  it('menonaktifkan menu cepat dari tabel dengan konfirmasi', async () => {
     const fetchMock = mockApi(async (url, init) => {
       if (url.pathname.endsWith('/me')) {
         return jsonResponse({ data: { ...user, membership } })
@@ -312,27 +307,41 @@ describe('katalog (Phase 3)', () => {
 
     renderCatalog()
     await screen.findAllByText('Es Kopi Susu')
-    const detail = await openProductDetail()
-    expect(within(detail).queryByRole('button', { name: 'Hapus permanen' })).not.toBeInTheDocument()
-    fireEvent.click(within(detail).getByRole('button', { name: 'Nonaktifkan' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Nonaktifkan Es Kopi Susu' })[0])
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText(/bukan menghapus histori transaksi/)).toBeVisible()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Nonaktifkan' }))
     await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(
-          ([input, init]) => String(input).endsWith('/products/9') && init?.method === 'PATCH',
-        ),
-      ).toBe(true)
+      const request = fetchMock.mock.calls.find(
+        ([input, init]) => String(input).endsWith('/products/9') && init?.method === 'PATCH',
+      )
+      expect(request).toBeDefined()
+      expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ is_active: false })
     })
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Menu berhasil dinonaktifkan. Histori transaksi tidak dihapus.',
     )
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) => String(input).endsWith('/products/9') && init?.method === 'PATCH',
-      ),
-    ).toBe(true)
+  })
+
+  it('menampilkan edit dan aksi hapus visual dari menu titik tiga', async () => {
+    mockApi(async (url) => {
+      if (url.pathname.endsWith('/me')) {
+        return jsonResponse({ data: { ...user, membership } })
+      }
+      if (url.pathname.endsWith('/categories')) return jsonResponse(pageResponse([category]))
+      if (url.pathname.endsWith('/products')) return jsonResponse(pageResponse([product]))
+      return null
+    })
+
+    renderCatalog()
+    await screen.findAllByText('Es Kopi Susu')
+    // Radix membuka DropdownMenu saat pointerdown pada trigger, bukan saat click.
+    fireEvent.pointerDown(
+      screen.getAllByRole('button', { name: 'Aksi lain untuk Es Kopi Susu' })[0],
+    )
+    expect(await screen.findByRole('menuitem', { name: 'Hapus' })).toHaveAttribute('data-disabled')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Ubah menu')
   })
 
   it('menangani permission baca tanpa menampilkan aksi tulis', async () => {
@@ -353,6 +362,9 @@ describe('katalog (Phase 3)', () => {
     expect(screen.queryByRole('button', { name: 'Tambah menu' })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Aksi lain untuk Es Kopi Susu' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Nonaktifkan Es Kopi Susu' }),
     ).not.toBeInTheDocument()
   })
 
@@ -378,7 +390,7 @@ describe('katalog (Phase 3)', () => {
     expect(mobileList?.closest('.hidden')).toBeNull()
   })
 
-  it('mengaktifkan kembali menu nonaktif dari dropdown aksi', async () => {
+  it('mengaktifkan kembali menu nonaktif dari tabel', async () => {
     const inactive = { ...product, is_active: false }
     const fetchMock = mockApi(async (url, init) => {
       if (url.pathname.endsWith('/me')) {
@@ -394,8 +406,7 @@ describe('katalog (Phase 3)', () => {
 
     renderCatalog()
     await screen.findAllByText('Es Kopi Susu')
-    const detail = await openProductDetail()
-    fireEvent.click(within(detail).getByRole('button', { name: 'Aktifkan kembali' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aktifkan Es Kopi Susu' })[0])
 
     await waitFor(() => {
       const request = fetchMock.mock.calls.find(

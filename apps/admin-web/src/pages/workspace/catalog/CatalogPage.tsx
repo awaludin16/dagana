@@ -253,8 +253,7 @@ export function CatalogPage() {
         <p className="text-sm font-medium text-primary">Katalog</p>
         <h1 className="text-page-title tracking-tight">Kategori dan Menu</h1>
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-          Kelola kategori, menu, dan harga. Harga berlaku sama untuk semua outlet. Stok dan
-          penandaan habis ada di menu Stok Menu.
+          Kelola kategori, menu, dan harga. Harga berlaku sama untuk semua outlet. Kelola stok di
         </p>
       </header>
 
@@ -309,10 +308,7 @@ export function CatalogPage() {
               </Button>
             ) : null}
           </div>
-          <form
-            className="flex flex-col gap-3 sm:flex-row"
-            onSubmit={(event) => submitSearch(event, 'products')}
-          >
+          <form className="flex gap-3" onSubmit={(event) => submitSearch(event, 'products')}>
             <FormField
               id="menu-search"
               label="Cari menu"
@@ -322,12 +318,16 @@ export function CatalogPage() {
               value={productSearch}
               onChange={(event) => setProductSearch(event.target.value)}
             />
-            <Button type="submit" variant="outline" className="mt-auto min-h-11 gap-2">
+            <Button
+              type="submit"
+              variant="outline"
+              className="mt-auto min-h-11 gap-2"
+              aria-label="Cari"
+            >
               <Search aria-hidden="true" className="size-4" />
-              Cari
             </Button>
           </form>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1.5 text-sm font-medium">
               Status menu
               <select
@@ -341,21 +341,6 @@ export function CatalogPage() {
                 <option value="all">Semua</option>
                 <option value="active">Aktif</option>
                 <option value="inactive">Nonaktif</option>
-              </select>
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              Ketersediaan
-              <select
-                className={SELECT_CLASS}
-                value={productAvailable}
-                onChange={(event) => {
-                  setProductPage(1)
-                  setProductAvailable(event.target.value)
-                }}
-              >
-                <option value="all">Semua</option>
-                <option value="active">Tersedia</option>
-                <option value="inactive">Habis</option>
               </select>
             </label>
             {canReadCategories ? (
@@ -398,7 +383,10 @@ export function CatalogPage() {
           ) : products.data?.data.length ? (
             <ProductList
               items={products.data.data}
-              onView={(item) => setDialog({ kind: 'product', item })}
+              canUpdate={access.can('products.update')}
+              onEdit={(item) => setDialog({ kind: 'product', item })}
+              onDeactivate={(item) => setArchiveTarget({ kind: 'product', item })}
+              onActivate={(item) => activate.mutate({ kind: 'product', item })}
             />
           ) : (
             <EmptyState
@@ -517,11 +505,8 @@ export function CatalogPage() {
           kind="product"
           item={dialog.item}
           categories={categoryOptions.data?.data ?? []}
-          canUpdate={access.can('products.update')}
           isSaving={saveProduct.isPending}
           onClose={() => setDialog(null)}
-          onDeactivate={(item) => setArchiveTarget({ kind: 'product', item })}
-          onActivate={(item) => activate.mutate({ kind: 'product', item })}
           onSubmit={async (input, images) => {
             await saveProduct.mutateAsync({ item: dialog.item, input, images })
           }}
